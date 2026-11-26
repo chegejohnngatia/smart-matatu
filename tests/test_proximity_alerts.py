@@ -99,6 +99,17 @@ class ProximityAlertTests(unittest.TestCase):
                 status TEXT DEFAULT 'waiting'
             );
 
+            CREATE TABLE destination_change_requests (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                matatu_id INTEGER NOT NULL,
+                passenger_destination_id INTEGER NOT NULL,
+                current_destination_stage_id INTEGER NOT NULL,
+                requested_destination_stage_id INTEGER NOT NULL,
+                status TEXT NOT NULL DEFAULT 'pending',
+                created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+                resolved_at TEXT
+            );
+
             CREATE TABLE passenger_balances (
                 id INTEGER PRIMARY KEY,
                 matatu_id INTEGER,
@@ -759,6 +770,21 @@ class ProximityAlertTests(unittest.TestCase):
         self.assertEqual(alert["alert_type"], "passenger_issue")
         self.assertEqual(alert["status"], "active")
 
+        status_response = self.client.get(
+            "/api/passenger/journeys/1/status",
+            headers={
+                "Authorization": (
+                    f"Bearer {self.passenger_credentials[1]}"
+                )
+            }
+        )
+
+        self.assertEqual(status_response.status_code, 200)
+        self.assertEqual(
+            status_response.get_json()["emergency_alert"]["status"],
+            "active"
+        )
+
     def test_duplicate_manual_issue_is_rejected(self):
         self.add_journey(
             balance_status="awaiting_confirmation"
@@ -909,6 +935,29 @@ class ProximityAlertTests(unittest.TestCase):
         self.assertEqual(
             history[0]["acknowledged_by_conductor_name"],
             "Test Conductor"
+        )
+
+        passenger_status_response = self.client.get(
+            "/api/passenger/journeys/1/status",
+            headers={
+                "Authorization": (
+                    f"Bearer {self.passenger_credentials[1]}"
+                )
+            }
+        )
+        passenger_status = passenger_status_response.get_json()
+
+        self.assertEqual(passenger_status_response.status_code, 200)
+        self.assertEqual(
+            passenger_status["emergency_alert"]["alert_id"],
+            alert_id
+        )
+        self.assertEqual(
+            passenger_status["emergency_alert"]["status"],
+            "acknowledged"
+        )
+        self.assertIsNotNone(
+            passenger_status["emergency_alert"]["acknowledged_at"]
         )
 
         # Verify acknowledging the alert did not change the balance.

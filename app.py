@@ -97,7 +97,10 @@ def add_api_cors_headers(response):
     origin = request.headers.get("Origin")
     if request.path.startswith("/api/") and is_allowed_frontend_origin(origin):
         response.headers["Access-Control-Allow-Origin"] = origin
-        response.headers["Access-Control-Allow-Headers"] = "Content-Type"
+        response.headers["Access-Control-Allow-Credentials"] = "true"
+        response.headers["Access-Control-Allow-Headers"] = (
+            "Content-Type, Authorization"
+        )
         response.headers["Access-Control-Allow-Methods"] = "GET, POST, OPTIONS"
         response.headers["Vary"] = "Origin"
     return response
@@ -525,13 +528,23 @@ def api_passenger_register():
         connection.close()
         return jsonify({"error": {"message": "Destination is not on this route"}}), 422
 
+    access_token = secrets.token_urlsafe(32)
+    access_token_hash = hashlib.sha256(
+        access_token.encode("utf-8")
+    ).hexdigest()
+
     cursor = connection.execute(
         """
         INSERT INTO passenger_destinations
-            (matatu_id, passenger_token, destination_stage_id)
-        VALUES (?, ?, ?)
+            (
+                matatu_id,
+                passenger_token,
+                destination_stage_id,
+                access_token_hash
+            )
+        VALUES (?, ?, ?, ?)
         """,
-        (matatu_id, "TEMP", destination_stage_id),
+        (matatu_id, "TEMP", destination_stage_id, access_token_hash),
     )
     passenger_id = cursor.lastrowid
     passenger_token = f"P{passenger_id:03d}"
@@ -543,7 +556,9 @@ def api_passenger_register():
     connection.close()
     return jsonify({
         "id": passenger_id,
+        "journey_id": passenger_id,
         "passenger_token": passenger_token,
+        "access_token": access_token,
         "destination": stage["name"],
         "status": "waiting",
     }), 201
@@ -1448,6 +1463,66 @@ def delete_admin_route(route_id):
 
 
 
+def insert_route_stage_at_position(
+    connection,
+    route,
+    active_stages,
+    name,
+    latitude,
+    longitude,
+    position,
+):
+    """Insert a stage and keep active route positions contiguous."""
+    active_count = len(active_stages)
+    max_sequence = max(
+        (stage["sequence_number"] for stage in active_stages),
+        default=0,
+    )
+    offset = max_sequence + active_count + 2
+
+    for stage in active_stages:
+        connection.execute(
+            "UPDATE stages SET sequence_number = ? WHERE id = ?",
+            (stage["sequence_number"] + offset, stage["id"]),
+        )
+
+    cursor = connection.execute(
+        """
+        INSERT INTO stages (
+            route_name,
+            name,
+            latitude,
+            longitude,
+            sequence_number,
+            route_id,
+            is_archived,
+            archived_at
+        )
+        VALUES (?, ?, ?, ?, ?, ?, 0, NULL)
+        """,
+        (
+            route["name"],
+            name.strip(),
+            latitude,
+            longitude,
+            max_sequence + (2 * offset) + 1,
+            route["id"],
+        ),
+    )
+    new_stage_id = cursor.lastrowid
+
+    ordered_ids = [stage["id"] for stage in active_stages]
+    ordered_ids.insert(position - 1, new_stage_id)
+
+    for sequence, stage_id in enumerate(ordered_ids, start=1):
+        connection.execute(
+            "UPDATE stages SET sequence_number = ? WHERE id = ?",
+            (sequence, stage_id),
+        )
+
+    return new_stage_id
+
+
 @app.route("/api/admin/routes/<int:route_id>/stages", methods=["POST"])
 @admin_required
 @csrf_required
@@ -1527,71 +1602,22 @@ def create_admin_route_stage(route_id):
             ORDER BY sequence_number ASC, id ASC
         """, (route_id,)).fetchall()
 
-        active_count = len(active_stages)
-
-        if position > active_count + 1:
+        if position > len(active_stages) + 1:
             connection.rollback()
             return jsonify({
                 "success": False,
                 "message": "Position is outside the valid stage range."
             }), 400
 
-        # Move existing active stages to temporary unique positions.
-        max_sequence = max(
-            (stage["sequence_number"] for stage in active_stages),
-            default=0
-        )
-        offset = max_sequence + active_count + 2
-
-        for stage in active_stages:
-            connection.execute("""
-                UPDATE stages
-                SET sequence_number = ?
-                WHERE id = ?
-            """, (
-                stage["sequence_number"] + offset,
-                stage["id"]
-            ))
-
-        # Insert the new stage at a temporary position.
-        temporary_position = max_sequence + (2 * offset) + 1
-
-        cursor = connection.execute("""
-            INSERT INTO stages (
-                route_name,
-                name,
-                latitude,
-                longitude,
-                sequence_number,
-                route_id,
-                is_archived,
-                archived_at
-            )
-            VALUES (?, ?, ?, ?, ?, ?, 0, NULL)
-        """, (
-            route["name"],
-            name.strip(),
+        new_stage_id = insert_route_stage_at_position(
+            connection,
+            route,
+            active_stages,
+            name,
             latitude,
             longitude,
-            temporary_position,
-            route_id
-        ))
-
-        new_stage_id = cursor.lastrowid
-
-        # Construct the final order, inserting the new stage
-        # at the requested one-based position.
-        ordered_ids = [stage["id"] for stage in active_stages]
-        ordered_ids.insert(position - 1, new_stage_id)
-
-        # All existing stages are currently at temporary positions.
-        # Assign their final positions without unique-index conflicts.
-        for sequence, stage_id in enumerate(ordered_ids, start=1):
-            connection.execute("""
-                UPDATE stages
-                SET sequence_number = ?
-                WHERE id = ?
-            """, (sequence, stage_id))
+            position,
+        )
 
         connection.commit()
 
@@ -5693,44 +5719,118 @@ def matatus():
     )
 
 @app.route("/add-stage", methods=["GET", "POST"])
+@admin_required
 def add_stage():
+    if request.method == "GET":
+        return redirect("/admin/routes")
 
-    if request.method == "POST":
+    session_token = session.get("csrf_token")
+    request_token = request.headers.get("X-CSRF-Token")
 
-        route_name = request.form["route_name"]
-        name = request.form["name"]
-        sequence_number = request.form["sequence_number"]
-        latitude = request.form["latitude"]
-        longitude = request.form["longitude"]
+    if (
+        not session_token
+        or not request_token
+        or not secrets.compare_digest(session_token, request_token)
+    ):
+        return jsonify({
+            "success": False,
+            "message": "Invalid or missing CSRF token."
+        }), 403
 
-        connection = get_db_connection()
+    route_name = (request.form.get("route_name") or "").strip()
+    name = (request.form.get("name") or "").strip()
 
-        connection.execute(
-            """
-            INSERT INTO stages (
-                route_name,
-                name,
-                latitude,
-                longitude,
-                sequence_number
-            )
-            VALUES (?, ?, ?, ?, ?)
-            """,
-            (
-                route_name,
-                name,
-                latitude,
-                longitude,
-                sequence_number
-            )
+    try:
+        position = int(request.form.get("sequence_number", ""))
+        latitude = float(request.form.get("latitude", ""))
+        longitude = float(request.form.get("longitude", ""))
+    except (TypeError, ValueError):
+        return jsonify({
+            "success": False,
+            "message": "Enter a valid stage position and coordinates."
+        }), 400
+
+    if not route_name or not name:
+        return jsonify({
+            "success": False,
+            "message": "Route and stage names are required."
+        }), 400
+
+    if position < 1:
+        return jsonify({
+            "success": False,
+            "message": "Stage position must be a positive integer."
+        }), 400
+
+    if not -90 <= latitude <= 90 or not -180 <= longitude <= 180:
+        return jsonify({
+            "success": False,
+            "message": "Coordinates are outside the valid range."
+        }), 400
+
+    connection = get_db_connection()
+
+    try:
+        connection.execute("BEGIN IMMEDIATE")
+        route = connection.execute(
+            "SELECT id, name FROM routes WHERE name = ?",
+            (route_name,),
+        ).fetchone()
+
+        if route is None:
+            connection.rollback()
+            return jsonify({
+                "success": False,
+                "message": "Choose an existing route before adding a stage."
+            }), 404
+
+        active_stages = connection.execute("""
+            SELECT id, sequence_number
+            FROM stages
+            WHERE route_id = ? AND is_archived = 0
+            ORDER BY sequence_number ASC, id ASC
+        """, (route["id"],)).fetchall()
+
+        if position > len(active_stages) + 1:
+            connection.rollback()
+            return jsonify({
+                "success": False,
+                "message": (
+                    "Position must be between 1 and "
+                    f"{len(active_stages) + 1}."
+                )
+            }), 400
+
+        insert_route_stage_at_position(
+            connection,
+            route,
+            active_stages,
+            name,
+            latitude,
+            longitude,
+            position,
         )
-
         connection.commit()
+        return redirect("/admin/routes")
+
+    except sqlite3.IntegrityError:
+        connection.rollback()
+        app.logger.exception("Legacy stage creation integrity error.")
+        return jsonify({
+            "success": False,
+            "message": "Stage creation conflicts with existing data."
+        }), 409
+
+    except sqlite3.Error:
+        connection.rollback()
+        app.logger.exception("Legacy stage creation failed.")
+        return jsonify({
+            "success": False,
+            "message": "Unable to create stage."
+        }), 500
+
+    finally:
         connection.close()
-
-        return redirect(url_for("stages"))
-
-    return render_template("add_stage.html")
 
 @app.route("/stages")
 def stages():
@@ -5908,6 +6008,24 @@ def create_destination_change_request(journey_id):
     connection = get_db_connection()
 
     try:
+        connection.execute("BEGIN IMMEDIATE")
+        authenticated_journey = get_authenticated_passenger(connection)
+
+        if (
+            authenticated_journey is None
+            or authenticated_journey["id"] != journey_id
+        ):
+            connection.rollback()
+            return jsonify({
+                "error": "Invalid passenger authentication or journey."
+            }), 401
+
+        if authenticated_journey["status"] != "waiting":
+            connection.rollback()
+            return jsonify({
+                "error": "This journey is no longer active."
+            }), 403
+
         journey = connection.execute(
             """
             SELECT
@@ -5992,6 +6110,105 @@ def create_destination_change_request(journey_id):
         app.logger.exception("Failed to create destination-change request.")
         return jsonify({
             "error": "Could not submit the destination-change request."
+        }), 500
+
+    finally:
+        connection.close()
+
+
+@app.route(
+    "/api/passenger/journeys/<int:journey_id>/status",
+    methods=["GET"]
+)
+def get_passenger_journey_status(journey_id):
+    connection = get_db_connection()
+
+    try:
+        authenticated_journey = get_authenticated_passenger(connection)
+
+        if (
+            authenticated_journey is None
+            or authenticated_journey["id"] != journey_id
+        ):
+            return jsonify({
+                "error": "Invalid passenger authentication or journey."
+            }), 401
+
+        if authenticated_journey["status"] != "waiting":
+            return jsonify({
+                "error": "This journey is no longer active."
+            }), 403
+
+        journey = connection.execute(
+            """
+            SELECT
+                pd.id,
+                pd.status,
+                pd.destination_stage_id,
+                stages.name AS destination
+            FROM passenger_destinations AS pd
+            JOIN stages ON stages.id = pd.destination_stage_id
+            WHERE pd.id = ?
+            """,
+            (journey_id,)
+        ).fetchone()
+
+        destination_change_request = connection.execute(
+            """
+            SELECT
+                dcr.id AS request_id,
+                dcr.status,
+                current_stage.name AS current_destination,
+                requested_stage.name AS requested_destination,
+                dcr.created_at,
+                dcr.resolved_at
+            FROM destination_change_requests AS dcr
+            JOIN stages AS current_stage
+                ON current_stage.id = dcr.current_destination_stage_id
+            JOIN stages AS requested_stage
+                ON requested_stage.id = dcr.requested_destination_stage_id
+            WHERE dcr.passenger_destination_id = ?
+            ORDER BY dcr.id DESC
+            LIMIT 1
+            """,
+            (journey_id,)
+        ).fetchone()
+
+        emergency_alert = connection.execute(
+            """
+            SELECT
+                id AS alert_id,
+                status,
+                message,
+                created_at,
+                acknowledged_at
+            FROM emergency_alerts
+            WHERE passenger_destination_id = ?
+              AND alert_type = 'passenger_issue'
+            ORDER BY id DESC
+            LIMIT 1
+            """,
+            (journey_id,)
+        ).fetchone()
+
+        return jsonify({
+            "journey": dict(journey),
+            "destination_change_request": (
+                dict(destination_change_request)
+                if destination_change_request is not None
+                else None
+            ),
+            "emergency_alert": (
+                dict(emergency_alert)
+                if emergency_alert is not None
+                else None
+            ),
+        }), 200
+
+    except Exception:
+        app.logger.exception("Failed to read passenger journey status.")
+        return jsonify({
+            "error": "Could not read passenger journey status."
         }), 500
 
     finally:

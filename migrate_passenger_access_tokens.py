@@ -2,12 +2,11 @@
 import sqlite3
 
 DATABASE = os.path.abspath(
-    os.environ.get(
-        "SMART_MATATU_DB",
-        os.path.join(
-            os.path.dirname(os.path.abspath(__file__)),
-            "smart_matatu.db"
-        )
+    os.environ.get("SMART_MATATU_DB")
+    or os.environ.get("DATABASE_PATH")
+    or os.path.join(
+        os.path.dirname(os.path.abspath(__file__)),
+        "smart_matatu.db"
     )
 )
 

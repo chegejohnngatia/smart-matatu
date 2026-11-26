@@ -4,28 +4,33 @@ const API_BASE_URL = (
 ).replace(/\/$/, "");
 
 export class ApiError extends Error {
-  constructor(message, status, fields = {}) {
+  constructor(message, status, fields = {}, details = {}) {
     super(message);
     this.name = "ApiError";
     this.status = status;
     this.fields = fields;
+    this.details = details;
   }
 }
 
 async function request(path, options = {}) {
+  const { headers = {}, ...requestOptions } = options;
   const response = await fetch(`${API_BASE_URL}${path}`, {
     credentials: "include",
-    headers: { "Content-Type": "application/json", ...options.headers },
-    ...options,
+    ...requestOptions,
+    headers: { "Content-Type": "application/json", ...headers },
   });
 
   const data = await response.json().catch(() => ({}));
   if (!response.ok) {
-    const error = data.error || {};
+    const error = data.error;
     throw new ApiError(
-      error.message || `Request failed with status ${response.status}`,
+      (typeof error === "string" ? error : error?.message)
+        || data.message
+        || `Request failed with status ${response.status}`,
       response.status,
-      error.fields,
+      error?.fields || data.fields,
+      data,
     );
   }
   return data;
@@ -69,6 +74,22 @@ export const api = {
   getVehicleStatus: (matatuId) => request(`/vehicle-status/${matatuId}`),
   getPassengerHistory: (matatuId) =>
     request(`/passenger/history?matatu_id=${matatuId}`),
+  getPassengerJourneyStatus: (journeyId, accessToken) =>
+    request(`/passenger/journeys/${journeyId}/status`, {
+      headers: { Authorization: `Bearer ${accessToken}` },
+    }),
+  requestPassengerDestinationChange: (journeyId, accessToken, stageId) =>
+    request(`/passenger/journeys/${journeyId}/destination-change-requests`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${accessToken}` },
+      body: JSON.stringify({ requested_destination_stage_id: Number(stageId) }),
+    }),
+  createPassengerEmergencyIssue: (journeyId, accessToken, issueDescription) =>
+    request(`/passenger/journeys/${journeyId}/emergency-issues`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${accessToken}` },
+      body: JSON.stringify({ issue_description: issueDescription }),
+    }),
   registerPassenger: (matatuId, destinationStageId) =>
     request("/passenger/register", {
       method: "POST",

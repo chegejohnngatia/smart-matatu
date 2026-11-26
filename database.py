@@ -120,7 +120,8 @@ def init_db():
                 matatu_id INTEGER NOT NULL,
                 passenger_token TEXT NOT NULL,
                 destination_stage_id INTEGER NOT NULL,
-                status TEXT DEFAULT 'waiting'
+                status TEXT DEFAULT 'waiting',
+                access_token_hash TEXT
             )
         """)
 
@@ -137,6 +138,15 @@ def init_db():
                 ALTER TABLE passenger_destinations
                 ADD COLUMN passenger_id INTEGER
                 REFERENCES passengers(id)
+            """)
+            column_names.add("passenger_id")
+
+        if "access_token_hash" in column_names:
+            connection.execute("""
+                CREATE UNIQUE INDEX IF NOT EXISTS
+                    one_unique_passenger_access_token
+                ON passenger_destinations(access_token_hash)
+                WHERE access_token_hash IS NOT NULL
             """)
 
         # Passenger destination-change requests.

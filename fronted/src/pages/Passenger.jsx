@@ -1,13 +1,33 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
-import { BusFront, QrCode, X } from "lucide-react";
+import { BusFront, Moon, QrCode, Sun, X } from "lucide-react";
 import { Html5Qrcode } from "html5-qrcode";
 import { api, ApiError } from "../api/client";
 import PassengerMap from "../components/passenger/PassengerMap";
+import PassengerSummary from "../components/passenger/PassengerSummary";
 import TripSheet from "../components/passenger/TripSheet";
 import "../components/passenger/passenger.css";
 
 const initialTrip = { plate: "", route: "", code: "", stages: [] };
+const PASSENGER_JOURNEY_STORAGE_KEY = "passenger-active-journey";
+
+function restoreJourneyContext(matatuId) {
+  try {
+    const saved = JSON.parse(
+      sessionStorage.getItem(PASSENGER_JOURNEY_STORAGE_KEY) || "null"
+    );
+    if (
+      saved?.matatuId === String(matatuId)
+      && saved.journeyId
+      && saved.accessToken
+    ) {
+      return saved;
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
 
 function directionBetween(previous, next) {
   const toRadians = (degrees) => degrees * Math.PI / 180;
@@ -25,7 +45,10 @@ function updatedAgo(location, now) {
   const timestamp = Date.parse(location.last_updated_at);
   if (!Number.isFinite(timestamp)) return "Waiting for update";
   const seconds = Math.max(0, Math.floor((now - timestamp) / 1000));
-  return `Updated ${seconds}s ago`;
+  if (seconds < 60) return `Updated ${seconds}s ago`;
+  if (seconds < 3600) return `Updated ${Math.floor(seconds / 60)}m ago`;
+  if (seconds < 86400) return `Updated ${Math.floor(seconds / 3600)}h ago`;
+  return `Updated ${Math.floor(seconds / 86400)}d ago`;
 }
 
 function PassengerDashboard({ matatuId }) {
@@ -44,9 +67,26 @@ function PassengerDashboard({ matatuId }) {
   const [heading, setHeading] = useState(null);
   const [destination, setDestination] = useState("");
   const [submitting, setSubmitting] = useState(false);
-  const [expanded, setExpanded] = useState(false);
   const [scanOpen, setScanOpen] = useState(false);
   const [scanError, setScanError] = useState("");
+  const [journeyContext, setJourneyContext] = useState(
+    () => restoreJourneyContext(matatuId)
+  );
+  const [journeyStatus, setJourneyStatus] = useState(null);
+  const [journeyStatusError, setJourneyStatusError] = useState("");
+  const [journeyStatusLoaded, setJourneyStatusLoaded] = useState(false);
+  const [journeyStatusAttempted, setJourneyStatusAttempted] = useState(false);
+  const [journeyStatusFetching, setJourneyStatusFetching] = useState(false);
+  const [journeyAccessState, setJourneyAccessState] = useState("ready");
+  const [journeyRetryDelay, setJourneyRetryDelay] = useState(5000);
+  const [destinationChangeState, setDestinationChangeState] = useState("idle");
+  const [requestedDestinationName, setRequestedDestinationName] = useState("");
+  const [destinationChangeError, setDestinationChangeError] = useState("");
+  const [emergencyIssueState, setEmergencyIssueState] = useState("idle");
+  const [emergencyIssueDescription, setEmergencyIssueDescription] = useState("");
+  const [emergencyIssueError, setEmergencyIssueError] = useState("");
+  const [emergencyIssueSubmitting, setEmergencyIssueSubmitting] = useState(false);
+  const [emergencyIssueUnavailable, setEmergencyIssueUnavailable] = useState(false);
   const [theme, setTheme] = useState(() => {
     try {
       return localStorage.getItem("passenger-theme") || (window.matchMedia("(prefers-color-scheme: dark)").matches ? "passenger-dark" : "passenger-light");
@@ -55,6 +95,9 @@ function PassengerDashboard({ matatuId }) {
     }
   });
   const locationRef = useRef(null);
+  const journeyStatusInFlight = useRef(false);
+  const journeyStatusRefreshQueued = useRef(false);
+  const journeyStatusRefreshCallback = useRef(null);
   const [isOnline, setIsOnline] = useState(() => navigator.onLine);
 
   useEffect(() => {
@@ -159,6 +202,103 @@ function PassengerDashboard({ matatuId }) {
     }
   }, [matatuId]);
 
+  const refreshJourneyStatus = useCallback(async () => {
+    if (
+      !journeyContext?.journeyId
+      || !journeyContext?.accessToken
+      || journeyAccessState === "invalid"
+      || journeyAccessState === "inactive"
+      || !navigator.onLine
+      || document.visibilityState !== "visible"
+    ) {
+      return null;
+    }
+    if (journeyStatusInFlight.current) {
+      journeyStatusRefreshQueued.current = true;
+      return null;
+    }
+
+    journeyStatusInFlight.current = true;
+    setJourneyStatusFetching(true);
+    try {
+      const data = await api.getPassengerJourneyStatus(
+        journeyContext.journeyId,
+        journeyContext.accessToken
+      );
+      setJourneyStatus(data);
+      setDestinationChangeState(
+        data.destination_change_request?.status || "idle"
+      );
+      setRequestedDestinationName(
+        data.destination_change_request?.requested_destination || ""
+      );
+      if (data.destination_change_request?.status === "pending") {
+        setDestinationChangeError("");
+      }
+      if (data.emergency_alert) {
+        setEmergencyIssueState(
+          data.emergency_alert.status === "acknowledged"
+            ? "acknowledged"
+            : "sent"
+        );
+        setEmergencyIssueDescription(data.emergency_alert.message || "");
+        setEmergencyIssueError("");
+        setEmergencyIssueUnavailable(false);
+      } else {
+        setEmergencyIssueState((state) => (
+          state === "confirming" ? "confirming" : "idle"
+        ));
+      }
+      setJourneyStatusLoaded(true);
+      setJourneyStatusAttempted(true);
+      setJourneyStatusError("");
+      setJourneyAccessState("active");
+      setJourneyRetryDelay(5000);
+      return data;
+    } catch (error) {
+      setJourneyStatusAttempted(true);
+      if (error instanceof ApiError && error.status === 401) {
+        journeyStatusRefreshQueued.current = false;
+        try {
+          sessionStorage.removeItem(PASSENGER_JOURNEY_STORAGE_KEY);
+        } catch { /* Storage can be disabled by the browser. */ }
+        setJourneyContext(null);
+        setJourneyAccessState("invalid");
+        setJourneyStatusError(
+          "Journey access expired. Register again to continue."
+        );
+      } else if (error instanceof ApiError && error.status === 403) {
+        journeyStatusRefreshQueued.current = false;
+        try {
+          sessionStorage.removeItem(PASSENGER_JOURNEY_STORAGE_KEY);
+        } catch { /* Storage can be disabled by the browser. */ }
+        setJourneyContext(null);
+        setJourneyAccessState("inactive");
+        setJourneyStatusError("This journey is no longer active.");
+      } else {
+        setJourneyStatusError(
+          "Journey updates could not be refreshed. Showing the last known status."
+        );
+        setJourneyRetryDelay((delay) => Math.min(delay * 2, 60_000));
+      }
+      return null;
+    } finally {
+      const refreshQueued = journeyStatusRefreshQueued.current;
+      journeyStatusRefreshQueued.current = false;
+      journeyStatusInFlight.current = false;
+      setJourneyStatusFetching(false);
+      if (refreshQueued) {
+        window.setTimeout(() => {
+          void journeyStatusRefreshCallback.current?.();
+        }, 0);
+      }
+    }
+  }, [journeyAccessState, journeyContext]);
+
+  useEffect(() => {
+    journeyStatusRefreshCallback.current = refreshJourneyStatus;
+  }, [refreshJourneyStatus]);
+
   useEffect(() => {
     if (!matatuId) return undefined;
     let active = true;
@@ -179,6 +319,75 @@ function PassengerDashboard({ matatuId }) {
   }, [matatuId, updateLocation]);
 
   useEffect(() => {
+    if (!journeyContext) return undefined;
+    if (journeyAccessState === "invalid" || journeyAccessState === "inactive") {
+      return undefined;
+    }
+    if (!navigator.onLine || document.visibilityState !== "visible") {
+      return undefined;
+    }
+
+    const unresolvedRequest = (
+      journeyStatus?.destination_change_request?.status === "pending"
+    );
+    const unresolvedAlert = journeyStatus?.emergency_alert?.status === "active";
+    const shouldRefresh = (
+      !journeyStatusLoaded
+      || unresolvedRequest
+      || unresolvedAlert
+      || Boolean(journeyStatusError)
+    );
+
+    if (!journeyStatusAttempted) {
+      const initialRefresh = window.setTimeout(
+        () => { void refreshJourneyStatus(); },
+        0
+      );
+      return () => window.clearTimeout(initialRefresh);
+    }
+    if (!shouldRefresh) return undefined;
+
+    const timeout = window.setTimeout(
+      () => { void refreshJourneyStatus(); },
+      journeyStatusError ? journeyRetryDelay : 5000
+    );
+    return () => window.clearTimeout(timeout);
+  }, [
+    journeyAccessState,
+    journeyContext,
+    journeyRetryDelay,
+    journeyStatus,
+    journeyStatusAttempted,
+    journeyStatusError,
+    journeyStatusLoaded,
+    refreshJourneyStatus,
+  ]);
+
+  useEffect(() => {
+    const refreshWhenAvailable = () => {
+      if (navigator.onLine && document.visibilityState === "visible") {
+        void refreshJourneyStatus();
+      }
+    };
+    window.addEventListener("online", refreshWhenAvailable);
+    document.addEventListener("visibilitychange", refreshWhenAvailable);
+    return () => {
+      window.removeEventListener("online", refreshWhenAvailable);
+      document.removeEventListener("visibilitychange", refreshWhenAvailable);
+    };
+  }, [refreshJourneyStatus]);
+
+  useEffect(() => {
+    if (!journeyContext) return;
+    try {
+      sessionStorage.setItem(
+        PASSENGER_JOURNEY_STORAGE_KEY,
+        JSON.stringify(journeyContext)
+      );
+    } catch { /* Storage can be disabled by the browser. */ }
+  }, [journeyContext]);
+
+  useEffect(() => {
     const timer = window.setInterval(() => setNow(Date.now()), 1000);
     const online = () => setIsOnline(true);
     const offline = () => setIsOnline(false);
@@ -196,10 +405,19 @@ function PassengerDashboard({ matatuId }) {
   }, [theme]);
 
   const activeJourney = useMemo(() => {
-    const latest = history[0];
-    if (!latest || !statusResponse) return null;
-    return statusResponse.passengers?.find((passenger) => passenger.id === latest.id) || null;
-  }, [history, statusResponse]);
+    const journey = journeyStatus?.journey;
+    if (!journeyContext || !journey) return null;
+    const publicProgress = statusResponse?.passengers?.find(
+      (passenger) => String(passenger.id) === String(journey.id)
+    );
+    return {
+      ...publicProgress,
+      id: journey.id,
+      status: journey.status,
+      destination: journey.destination,
+      destination_stage_id: journey.destination_stage_id,
+    };
+  }, [journeyContext, journeyStatus, statusResponse]);
 
   const visibleLocationStatus = !isOnline || (location && (location.stale || now - Date.parse(location.last_updated_at || 0) > 60_000))
     ? "offline"
@@ -212,12 +430,182 @@ function PassengerDashboard({ matatuId }) {
     setLoadError("");
     try {
       const item = await api.registerPassenger(matatuId, destination);
+      if (!item.access_token || !(item.journey_id || item.id)) {
+        throw new Error("Registration did not return secure journey access.");
+      }
+      setJourneyStatus(null);
+      setJourneyStatusError("");
+      setJourneyStatusLoaded(false);
+      setJourneyStatusAttempted(false);
+      setJourneyRetryDelay(5000);
+      setJourneyAccessState("ready");
+      setDestinationChangeState("idle");
+      setRequestedDestinationName("");
+      setDestinationChangeError("");
+      setEmergencyIssueState("idle");
+      setEmergencyIssueDescription("");
+      setEmergencyIssueError("");
+      setEmergencyIssueUnavailable(false);
+      setJourneyContext({
+        matatuId: String(matatuId),
+        journeyId: item.journey_id || item.id,
+        accessToken: item.access_token,
+      });
       setHistory((items) => [item, ...items]);
       setDestination("");
+      return true;
     } catch (error) {
       setLoadError(error instanceof ApiError ? error.message : "Could not register this journey.");
+      return false;
     } finally {
       setSubmitting(false);
+    }
+  };
+
+  const requestDestinationChange = async (stageId) => {
+    if (
+      !journeyContext
+      || journeyAccessState === "invalid"
+      || journeyAccessState === "inactive"
+      || destinationChangeState === "pending"
+      || destinationChangeState === "submitting"
+      || journeyStatus?.journey?.status !== "waiting"
+    ) {
+      return false;
+    }
+
+    const selectedStage = trip.stages.find(
+      (stage) => String(stage.id) === String(stageId)
+    );
+    if (!selectedStage) return false;
+
+    const previousState = destinationChangeState;
+    setDestinationChangeState("submitting");
+    setDestinationChangeError("");
+    try {
+      await api.requestPassengerDestinationChange(
+        journeyContext.journeyId,
+        journeyContext.accessToken,
+        stageId
+      );
+      setRequestedDestinationName(selectedStage.name);
+      setDestinationChangeState("pending");
+      await refreshJourneyStatus();
+      return true;
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 409) {
+        setDestinationChangeState("pending");
+        setRequestedDestinationName("");
+        const status = await refreshJourneyStatus();
+        if (!status) {
+          setDestinationChangeError(
+            "A destination request is already pending. Refresh status to see its details."
+          );
+        }
+        return true;
+      }
+
+      if (error instanceof ApiError && error.status === 401) {
+        try {
+          sessionStorage.removeItem(PASSENGER_JOURNEY_STORAGE_KEY);
+        } catch { /* Storage can be disabled by the browser. */ }
+        setJourneyContext(null);
+        setJourneyAccessState("invalid");
+        setJourneyStatusError(
+          "Journey access expired. Register again to continue."
+        );
+      } else if (error instanceof ApiError && error.status === 403) {
+        try {
+          sessionStorage.removeItem(PASSENGER_JOURNEY_STORAGE_KEY);
+        } catch { /* Storage can be disabled by the browser. */ }
+        setJourneyContext(null);
+        setJourneyAccessState("inactive");
+        setJourneyStatusError("This journey is no longer active.");
+      }
+
+      setDestinationChangeState(previousState);
+      setDestinationChangeError(
+        error.message || "Could not submit the destination request."
+      );
+      return false;
+    }
+  };
+
+  const reportEmergencyIssue = async (issueDescription = emergencyIssueDescription) => {
+    const description = String(issueDescription || "").trim();
+    if (
+      !journeyContext
+      || journeyAccessState === "invalid"
+      || journeyAccessState === "inactive"
+      || journeyStatus?.journey?.status !== "waiting"
+      || emergencyIssueState !== "confirming"
+      || emergencyIssueSubmitting
+      || emergencyIssueUnavailable
+      || !description
+    ) {
+      return false;
+    }
+
+    setEmergencyIssueSubmitting(true);
+    setEmergencyIssueError("");
+    try {
+      await api.createPassengerEmergencyIssue(
+        journeyContext.journeyId,
+        journeyContext.accessToken,
+        description
+      );
+      setEmergencyIssueDescription(description);
+      setEmergencyIssueState("sent");
+      await refreshJourneyStatus();
+      return true;
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 409) {
+        const isExistingIssue = Boolean(error.details?.status);
+        const status = await refreshJourneyStatus();
+        if (isExistingIssue) {
+          setEmergencyIssueUnavailable(false);
+          setEmergencyIssueState(
+            error.details.status === "acknowledged" ? "acknowledged" : "sent"
+          );
+          if (!status?.emergency_alert) {
+            setEmergencyIssueError(
+              "An issue alert already exists for this journey. Its status could not be refreshed yet."
+            );
+          }
+          return true;
+        }
+
+        setEmergencyIssueUnavailable(true);
+        setEmergencyIssueState("idle");
+        setEmergencyIssueError(error.message);
+        return false;
+      }
+
+      if (error instanceof ApiError && error.status === 401) {
+        try {
+          sessionStorage.removeItem(PASSENGER_JOURNEY_STORAGE_KEY);
+        } catch { /* Storage can be disabled by the browser. */ }
+        setJourneyContext(null);
+        setJourneyAccessState("invalid");
+        setJourneyStatusError(
+          "Journey access expired. Register again to continue."
+        );
+      } else if (error instanceof ApiError && error.status === 403) {
+        try {
+          sessionStorage.removeItem(PASSENGER_JOURNEY_STORAGE_KEY);
+        } catch { /* Storage can be disabled by the browser. */ }
+        setJourneyContext(null);
+        setJourneyAccessState("inactive");
+        setJourneyStatusError("This journey is no longer active.");
+      }
+
+      setEmergencyIssueState("confirming");
+      setEmergencyIssueError(
+        error.message || "Could not report this issue. Check your connection and retry."
+      );
+      return false;
+    } finally {
+      setEmergencyIssueSubmitting(false);
     }
   };
 
@@ -247,16 +635,72 @@ function PassengerDashboard({ matatuId }) {
   return (
     <main className="passenger-root passenger-dashboard" data-theme={theme}>
       <header className="map-topbar">
-        <button className="map-back" type="button" onClick={() => navigate("/passenger")} aria-label="Choose another vehicle"><span className="brand-mark"><BusFront size={17} /></span><span className="topbar-copy"><strong>Matatu Smart</strong><span>{trip.route || "Live journey"}</span></span></button>
-        <div className="topbar-vehicle"><span className="topbar-plate">{trip.plate || "Vehicle"}</span><span className="topbar-code">{trip.code}</span></div>
+        <button className="map-back" type="button" onClick={() => navigate("/passenger")} aria-label="Choose another vehicle">
+          <span className="brand-mark"><BusFront size={18} aria-hidden="true" /></span>
+          <span className="topbar-copy"><strong>Matatu Smart</strong><span>Passenger trip</span></span>
+        </button>
+        <div className="topbar-actions">
+          <div className="topbar-vehicle"><span className="topbar-plate">{trip.plate || "Vehicle"}</span><span className="topbar-code">{trip.code || "Route"}</span></div>
+          <button
+            className="btn btn-ghost btn-square theme-toggle"
+            type="button"
+            onClick={() => setTheme(theme === "passenger-dark" ? "passenger-light" : "passenger-dark")}
+            aria-label={`Switch to ${theme === "passenger-dark" ? "light" : "dark"} theme`}
+          >
+            {theme === "passenger-dark" ? <Sun size={19} aria-hidden="true" /> : <Moon size={19} aria-hidden="true" />}
+          </button>
+        </div>
       </header>
       <div className="passenger-content">
         {loading ? (
-          <div className="dashboard-skeleton" aria-label="Loading live journey"><div className="skeleton map-skeleton" /><div className="skeleton sheet-skeleton" /></div>
+          <div className="dashboard-skeleton" aria-label="Loading live journey"><div className="skeleton map-skeleton" /></div>
         ) : (
           <>
             <PassengerMap stages={trip.stages} location={location} registration={trip.plate} status={visibleLocationStatus} />
-            <TripSheet trip={trip} history={history} location={location} journeyProgress={activeJourney} locationStatus={visibleLocationStatus} heading={heading} updatedLabel={updatedAgo(location, now)} error={loadError || locationError} destination={destination} setDestination={setDestination} onRegister={register} submitting={submitting} connected={connected} expanded={expanded} setExpanded={setExpanded} theme={theme} setTheme={setTheme} isOnline={isOnline} />
+            <PassengerSummary
+              trip={trip}
+              location={location}
+              journeyContext={journeyContext}
+              journeyProgress={activeJourney}
+              locationStatus={visibleLocationStatus}
+              updatedLabel={updatedAgo(location, now)}
+              error={loadError || locationError}
+            />
+            <TripSheet
+              trip={trip}
+              history={history}
+              location={location}
+              journeyProgress={activeJourney}
+              locationStatus={visibleLocationStatus}
+              heading={heading}
+              updatedLabel={updatedAgo(location, now)}
+              error={loadError || locationError}
+              destination={destination}
+              setDestination={setDestination}
+              onRegister={register}
+              submitting={submitting}
+              connected={connected}
+              isOnline={isOnline}
+              journeyContext={journeyContext}
+              journeyStatus={journeyStatus}
+              journeyAccessState={journeyAccessState}
+              journeyStatusError={journeyStatusError}
+              journeyStatusFetching={journeyStatusFetching}
+              onRetryJourneyStatus={refreshJourneyStatus}
+              destinationChangeState={destinationChangeState}
+              requestedDestinationName={requestedDestinationName}
+              destinationChangeError={destinationChangeError}
+              onRequestDestinationChange={requestDestinationChange}
+              emergencyIssueState={emergencyIssueState}
+              emergencyIssueDescription={emergencyIssueDescription}
+              setEmergencyIssueDescription={setEmergencyIssueDescription}
+              emergencyIssueError={emergencyIssueError}
+              emergencyIssueSubmitting={emergencyIssueSubmitting}
+              emergencyIssueUnavailable={emergencyIssueUnavailable}
+              onBeginEmergencyConfirmation={() => setEmergencyIssueState("confirming")}
+              onCancelEmergencyConfirmation={() => setEmergencyIssueState("idle")}
+              onSubmitEmergencyIssue={reportEmergencyIssue}
+            />
           </>
         )}
       </div>

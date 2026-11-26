@@ -201,6 +201,79 @@ class TestStageManagementAPI(unittest.TestCase):
 
         self.assertIn(response.status_code, (401, 403, 302))
 
+    def test_legacy_add_stage_redirects_to_route_management(self):
+        self.login_as_admin()
+
+        response = self.client.get("/add-stage")
+
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response.headers["Location"], "/admin/routes")
+
+    def test_legacy_add_stage_links_stage_to_existing_route(self):
+        self.login_as_admin()
+
+        response = self.client.post(
+            "/add-stage",
+            data={
+                "route_name": "Nairobi - Thika",
+                "name": "Ruaraka",
+                "sequence_number": "2",
+                "latitude": "-1.2300",
+                "longitude": "36.8700",
+            },
+            headers={"X-CSRF-Token": self.csrf_token},
+        )
+
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response.headers["Location"], "/admin/routes")
+
+        connection = self.get_test_connection()
+        stages = connection.execute("""
+            SELECT route_id, route_name, name, sequence_number
+            FROM stages
+            WHERE route_id = 1
+            ORDER BY sequence_number
+        """).fetchall()
+        connection.close()
+
+        self.assertEqual(
+            [
+                (stage["route_id"], stage["route_name"],
+                 stage["name"], stage["sequence_number"])
+                for stage in stages
+            ],
+            [
+                (1, "Nairobi - Thika", "Pangani", 1),
+                (1, "Nairobi - Thika", "Ruaraka", 2),
+                (1, "Nairobi - Thika", "Muthaiga", 3),
+            ],
+        )
+
+    def test_legacy_add_stage_rejects_unknown_route(self):
+        self.login_as_admin()
+
+        response = self.client.post(
+            "/add-stage",
+            data={
+                "route_name": "Unknown Route",
+                "name": "Orphan Stage",
+                "sequence_number": "1",
+                "latitude": "-1.23",
+                "longitude": "36.87",
+            },
+            headers={"X-CSRF-Token": self.csrf_token},
+        )
+
+        self.assertEqual(response.status_code, 404)
+        self.assertFalse(response.get_json()["success"])
+
+        connection = self.get_test_connection()
+        count = connection.execute(
+            "SELECT COUNT(*) FROM stages WHERE route_id IS NULL"
+        ).fetchone()[0]
+        connection.close()
+        self.assertEqual(count, 0)
+
 
     def create_stage(self, payload, route_id=1, csrf_token=None):
         headers = {}

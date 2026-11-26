@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useEffect, useState } from 'react'
+import { Fragment, useCallback, useEffect, useState } from "react";
 import {
   Route,
   Plus,
@@ -9,11 +9,12 @@ import {
   Trash2,
   X,
   MapPin,
+  LocateFixed,
   ChevronDown,
   ChevronUp,
-} from 'lucide-react'
+} from "lucide-react";
 
-import { useAuth } from '../../context/AuthContext'
+import { useAuth } from "../../context/AuthContext";
 import {
   getAdminRoutes,
   createAdminRoute,
@@ -28,180 +29,228 @@ import {
   restoreAdminStage,
   deleteAdminStage,
   reorderAdminStages,
-} from '../../services/adminApi'
+} from "../../services/adminApi";
 
 const inputClass =
-  'w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm outline-none focus:border-primary focus:ring-2 focus:ring-primary/15'
+  "w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm outline-none focus:border-primary focus:ring-2 focus:ring-primary/15";
 
 export default function RouteManagement() {
-  const { csrfToken } = useAuth()
+  const { csrfToken } = useAuth();
 
-  const [routes, setRoutes] = useState([])
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState('')
-  const [modal, setModal] = useState(null)
-  const [modalError, setModalError] = useState('')
-  const [modalLoading, setModalLoading] = useState(false)
-  const [actionLoadingId, setActionLoadingId] = useState(null)
-  const [expandedRouteId, setExpandedRouteId] = useState(null)
-  const [routeStages, setRouteStages] = useState({})
-  const [stageLoadingId, setStageLoadingId] = useState(null)
-  const [stageErrors, setStageErrors] = useState({})
-  const [stageFormRouteId, setStageFormRouteId] = useState(null)
-  const [newStageName, setNewStageName] = useState('')
-  const [newStageLatitude, setNewStageLatitude] = useState('')
-  const [newStageLongitude, setNewStageLongitude] = useState('')
-  const [newStagePosition, setNewStagePosition] = useState('')
-  const [stageFormError, setStageFormError] = useState('')
-  const [stageFormLoading, setStageFormLoading] = useState(false)
+  const [routes, setRoutes] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [modal, setModal] = useState(null);
+  const [modalError, setModalError] = useState("");
+  const [modalLoading, setModalLoading] = useState(false);
+  const [actionLoadingId, setActionLoadingId] = useState(null);
+  const [expandedRouteId, setExpandedRouteId] = useState(null);
+  const [routeStages, setRouteStages] = useState({});
+  const [stageLoadingId, setStageLoadingId] = useState(null);
+  const [stageErrors, setStageErrors] = useState({});
+  const [stageFormRouteId, setStageFormRouteId] = useState(null);
+  const [newStageName, setNewStageName] = useState("");
+  const [newStageLatitude, setNewStageLatitude] = useState("");
+  const [newStageLongitude, setNewStageLongitude] = useState("");
+  const [newStagePosition, setNewStagePosition] = useState("");
+  const [stageFormError, setStageFormError] = useState("");
+  const [stageFormLoading, setStageFormLoading] = useState(false);
+  const [locatingStage, setLocatingStage] = useState(false);
+  const [locationError, setLocationError] = useState("");
 
-  const [editingStageId, setEditingStageId] = useState(null)
-  const [editStageName, setEditStageName] = useState('')
-  const [editStageLatitude, setEditStageLatitude] = useState('')
-  const [editStageLongitude, setEditStageLongitude] = useState('')
-  const [editStageError, setEditStageError] = useState('')
-  const [editStageLoading, setEditStageLoading] = useState(false)
-  const [archivingStageId, setArchivingStageId] = useState(null)
-  const [restoringStageId, setRestoringStageId] = useState(null)
-  const [restoreStagePosition, setRestoreStagePosition] = useState('1')
-  const [restoreStageError, setRestoreStageError] = useState('')
-  const [deletingStageId, setDeletingStageId] = useState(null)
-  const [deleteStageErrors, setDeleteStageErrors] = useState({})
-  const [reorderingRouteId, setReorderingRouteId] = useState(null)
-  const [reorderErrors, setReorderErrors] = useState({})
+  const [editingStageId, setEditingStageId] = useState(null);
+  const [editStageName, setEditStageName] = useState("");
+  const [editStageLatitude, setEditStageLatitude] = useState("");
+  const [editStageLongitude, setEditStageLongitude] = useState("");
+  const [editStageError, setEditStageError] = useState("");
+  const [editStageLoading, setEditStageLoading] = useState(false);
+  const [archivingStageId, setArchivingStageId] = useState(null);
+  const [restoringStageId, setRestoringStageId] = useState(null);
+  const [restoreStagePosition, setRestoreStagePosition] = useState("1");
+  const [restoreStageError, setRestoreStageError] = useState("");
+  const [deletingStageId, setDeletingStageId] = useState(null);
+  const [deleteStageErrors, setDeleteStageErrors] = useState({});
+  const [reorderingRouteId, setReorderingRouteId] = useState(null);
+  const [reorderErrors, setReorderErrors] = useState({});
 
-  const [routeName, setRouteName] = useState('')
-  const [routeDescription, setRouteDescription] = useState('')
+  const [routeName, setRouteName] = useState("");
+  const [routeDescription, setRouteDescription] = useState("");
 
   const loadRoutes = useCallback(async () => {
-    setLoading(true)
-    setError('')
+    setLoading(true);
+    setError("");
 
     try {
-      const records = await getAdminRoutes()
-      setRoutes(records)
+      const records = await getAdminRoutes();
+      setRoutes(records);
     } catch (err) {
-      setError(err.message || 'Unable to load routes.')
+      setError(err.message || "Unable to load routes.");
     } finally {
-      setLoading(false)
+      setLoading(false);
     }
-  }, [])
+  }, []);
 
   useEffect(() => {
-    loadRoutes()
-  }, [loadRoutes])
+    loadRoutes();
+  }, [loadRoutes]);
 
   async function loadRouteStages(routeId) {
-    setStageLoadingId(routeId)
-    setStageErrors((previous) => ({ ...previous, [routeId]: '' }))
+    setStageLoadingId(routeId);
+    setStageErrors((previous) => ({ ...previous, [routeId]: "" }));
 
     try {
-      const result = await getAdminRouteStages(routeId)
+      const result = await getAdminRouteStages(routeId);
       setRouteStages((previous) => ({
         ...previous,
         [routeId]: result.stages || [],
-      }))
+      }));
     } catch (err) {
       setStageErrors((previous) => ({
         ...previous,
-        [routeId]: err.message || 'Unable to load route stages.',
-      }))
+        [routeId]: err.message || "Unable to load route stages.",
+      }));
     } finally {
-      setStageLoadingId(null)
+      setStageLoadingId(null);
     }
   }
 
   async function handleReorderStage(stageId, routeId, direction) {
     const activeStages = (routeStages[routeId] || [])
       .filter((stage) => !stage.is_archived)
-      .sort((a, b) => a.sequence_number - b.sequence_number)
+      .sort((a, b) => a.sequence_number - b.sequence_number);
 
     const currentIndex = activeStages.findIndex(
-      (stage) => stage.id === stageId
-    )
-    const targetIndex = currentIndex + direction
+      (stage) => stage.id === stageId,
+    );
+    const targetIndex = currentIndex + direction;
 
     if (
       currentIndex === -1 ||
       targetIndex < 0 ||
       targetIndex >= activeStages.length
     ) {
-      return
+      return;
     }
 
-    const orderedIds = activeStages.map((stage) => stage.id)
-    ;[orderedIds[currentIndex], orderedIds[targetIndex]] = [
+    const orderedIds = activeStages.map((stage) => stage.id);
+    [orderedIds[currentIndex], orderedIds[targetIndex]] = [
       orderedIds[targetIndex],
       orderedIds[currentIndex],
-    ]
+    ];
 
-    setReorderingRouteId(routeId)
+    setReorderingRouteId(routeId);
     setReorderErrors((previous) => ({
       ...previous,
-      [routeId]: '',
-    }))
+      [routeId]: "",
+    }));
 
     try {
-      await reorderAdminStages(routeId, orderedIds, csrfToken)
-      await loadRouteStages(routeId)
+      await reorderAdminStages(routeId, orderedIds, csrfToken);
+      await loadRouteStages(routeId);
     } catch (err) {
       setReorderErrors((previous) => ({
         ...previous,
-        [routeId]: err.message || 'Unable to reorder stages.',
-      }))
+        [routeId]: err.message || "Unable to reorder stages.",
+      }));
     } finally {
-      setReorderingRouteId(null)
+      setReorderingRouteId(null);
     }
   }
 
   async function toggleRouteStages(routeId) {
     if (expandedRouteId === routeId) {
-      setExpandedRouteId(null)
-      return
+      setExpandedRouteId(null);
+      return;
     }
 
-    setExpandedRouteId(routeId)
-    await loadRouteStages(routeId)
+    setExpandedRouteId(routeId);
+    await loadRouteStages(routeId);
   }
 
   function resetStageForm() {
-    setNewStageName('')
-    setNewStageLatitude('')
-    setNewStageLongitude('')
-    setNewStagePosition('')
-    setStageFormError('')
+    setNewStageName("");
+    setNewStageLatitude("");
+    setNewStageLongitude("");
+    setNewStagePosition("");
+    setStageFormError("");
+    setLocationError("");
+  }
+
+  function handleUseCurrentLocation() {
+    setLocationError("");
+
+    if (!window.isSecureContext) {
+      setLocationError(
+        "Current location requires HTTPS or localhost. You can still enter coordinates manually.",
+      );
+      return;
+    }
+
+    if (!navigator.geolocation) {
+      setLocationError(
+        "This browser does not support location access. Enter coordinates manually.",
+      );
+      return;
+    }
+
+    setLocatingStage(true);
+    navigator.geolocation.getCurrentPosition(
+      ({ coords }) => {
+        setNewStageLatitude(coords.latitude.toFixed(6));
+        setNewStageLongitude(coords.longitude.toFixed(6));
+        setLocationError("");
+        setLocatingStage(false);
+      },
+      (error) => {
+        const messages = {
+          1: "Location permission was denied. Allow location access or enter coordinates manually.",
+          2: "Your current location is unavailable. Try again or enter coordinates manually.",
+          3: "Finding your location timed out. Try again or enter coordinates manually.",
+        };
+        setLocationError(
+          messages[error.code] ||
+            "Could not get your location. Enter coordinates manually.",
+        );
+        setLocatingStage(false);
+      },
+      {
+        enableHighAccuracy: true,
+        timeout: 15000,
+        maximumAge: 0,
+      },
+    );
   }
 
   async function handleDeleteStage(stageId, routeId, stageName) {
     const confirmed = window.confirm(
-      `Permanently delete "${stageName}"? This cannot be undone. Historical records, if any, will prevent deletion.`
-    )
+      `Permanently delete "${stageName}"? This cannot be undone. Historical records, if any, will prevent deletion.`,
+    );
 
-    if (!confirmed) return
+    if (!confirmed) return;
 
-    setDeletingStageId(stageId)
+    setDeletingStageId(stageId);
     setDeleteStageErrors((previous) => ({
       ...previous,
-      [stageId]: '',
-    }))
+      [stageId]: "",
+    }));
 
     try {
-      await deleteAdminStage(stageId, csrfToken)
-      await loadRouteStages(routeId)
+      await deleteAdminStage(stageId, csrfToken);
+      await loadRouteStages(routeId);
     } catch (err) {
       setDeleteStageErrors((previous) => ({
         ...previous,
-        [stageId]: err.message || 'Unable to permanently delete stage.',
-      }))
+        [stageId]: err.message || "Unable to permanently delete stage.",
+      }));
     } finally {
-      setDeletingStageId(null)
+      setDeletingStageId(null);
     }
   }
   async function handleRestoreStage(stageId, routeId) {
-    const position = Number(restoreStagePosition)
+    const position = Number(restoreStagePosition);
     const activeCount = (routeStages[routeId] || []).filter(
-      (stage) => !stage.is_archived
-    ).length
+      (stage) => !stage.is_archived,
+    ).length;
 
     if (
       !Number.isInteger(position) ||
@@ -209,85 +258,85 @@ export default function RouteManagement() {
       position > activeCount + 1
     ) {
       setRestoreStageError(
-        `Choose a position between 1 and ${activeCount + 1}.`
-      )
-      return
+        `Choose a position between 1 and ${activeCount + 1}.`,
+      );
+      return;
     }
 
-    setRestoringStageId(stageId)
-    setRestoreStageError('')
+    setRestoringStageId(stageId);
+    setRestoreStageError("");
 
     try {
-      await restoreAdminStage(stageId, position, csrfToken)
-      setRestoringStageId(null)
-      await loadRouteStages(routeId)
+      await restoreAdminStage(stageId, position, csrfToken);
+      setRestoringStageId(null);
+      await loadRouteStages(routeId);
     } catch (err) {
-      setRestoreStageError(err.message || 'Unable to restore stage.')
+      setRestoreStageError(err.message || "Unable to restore stage.");
     } finally {
-      setRestoringStageId(null)
+      setRestoringStageId(null);
     }
   }
   async function handleArchiveStage(stageId, routeId, stageName) {
     const confirmed = window.confirm(
-      `Archive "${stageName}"? It will no longer be available for new passenger destinations. Historical records will be preserved.`
-    )
+      `Archive "${stageName}"? It will no longer be available for new passenger destinations. Historical records will be preserved.`,
+    );
 
-    if (!confirmed) return
+    if (!confirmed) return;
 
-    setArchivingStageId(stageId)
-    setStageErrors((previous) => ({ ...previous, [routeId]: '' }))
+    setArchivingStageId(stageId);
+    setStageErrors((previous) => ({ ...previous, [routeId]: "" }));
 
     try {
-      await archiveAdminStage(stageId, csrfToken)
+      await archiveAdminStage(stageId, csrfToken);
 
       if (editingStageId === stageId) {
-        setEditingStageId(null)
-        setEditStageError('')
+        setEditingStageId(null);
+        setEditStageError("");
       }
 
-      await loadRouteStages(routeId)
+      await loadRouteStages(routeId);
     } catch (err) {
       setStageErrors((previous) => ({
         ...previous,
-        [routeId]: err.message || 'Unable to archive stage.',
-      }))
+        [routeId]: err.message || "Unable to archive stage.",
+      }));
     } finally {
-      setArchivingStageId(null)
+      setArchivingStageId(null);
     }
   }
   async function handleUpdateStage(event, stageId, routeId) {
-    event.preventDefault()
+    event.preventDefault();
 
-    const latitude = Number(editStageLatitude)
-    const longitude = Number(editStageLongitude)
+    const latitude = Number(editStageLatitude);
+    const longitude = Number(editStageLongitude);
 
     if (!editStageName.trim()) {
-      setEditStageError('Stage name is required.')
-      return
+      setEditStageError("Stage name is required.");
+      return;
     }
 
     if (
-      editStageLatitude.trim() === '' ||
+      editStageLatitude.trim() === "" ||
       !Number.isFinite(latitude) ||
       latitude < -90 ||
       latitude > 90
     ) {
-      setEditStageError('Enter a valid latitude between -90 and 90.')
-      return
+      setEditStageError("Enter a valid latitude between -90 and 90.");
+      return;
     }
 
     if (
-      editStageLongitude.trim() === '' ||
+      editStageLongitude.trim() === "" ||
       !Number.isFinite(longitude) ||
       longitude < -180 ||
       longitude > 180
     ) {
-      setEditStageError('Enter a valid longitude between -180 and 180.')
-      return
+      setEditStageError("Enter a valid longitude between -180 and 180.");
+      return;
     }
 
-    setEditStageLoading(true)
-    setEditStageError('')
+    setEditStageLoading(true);
+    setEditStageError("");
 
     try {
       await updateAdminStage(
@@ -297,56 +346,54 @@ export default function RouteManagement() {
           latitude,
           longitude,
         },
-        csrfToken
-      )
+        csrfToken,
+      );
 
-      setEditingStageId(null)
-      await loadRouteStages(routeId)
+      setEditingStageId(null);
+      await loadRouteStages(routeId);
     } catch (err) {
-      setEditStageError(err.message || 'Unable to update stage.')
+      setEditStageError(err.message || "Unable to update stage.");
     } finally {
-      setEditStageLoading(false)
+      setEditStageLoading(false);
     }
   }
   async function handleCreateStage(event) {
-    event.preventDefault()
+    event.preventDefault();
 
-    if (stageFormRouteId == null) return
+    if (stageFormRouteId == null) return;
 
-    const routeId = stageFormRouteId
+    const routeId = stageFormRouteId;
     const activeStages = (routeStages[routeId] || []).filter(
-      (stage) => !stage.is_archived
-    )
+      (stage) => !stage.is_archived,
+    );
 
-    const latitude = Number(newStageLatitude)
-    const longitude = Number(newStageLongitude)
-    const position = Number(
-      newStagePosition || activeStages.length + 1
-    )
+    const latitude = Number(newStageLatitude);
+    const longitude = Number(newStageLongitude);
+    const position = Number(newStagePosition || activeStages.length + 1);
 
     if (!newStageName.trim()) {
-      setStageFormError('Stage name is required.')
-      return
+      setStageFormError("Stage name is required.");
+      return;
     }
 
     if (
-      newStageLatitude.trim() === '' ||
+      newStageLatitude.trim() === "" ||
       !Number.isFinite(latitude) ||
       latitude < -90 ||
       latitude > 90
     ) {
-      setStageFormError('Enter a valid latitude between -90 and 90.')
-      return
+      setStageFormError("Enter a valid latitude between -90 and 90.");
+      return;
     }
 
     if (
-      newStageLongitude.trim() === '' ||
+      newStageLongitude.trim() === "" ||
       !Number.isFinite(longitude) ||
       longitude < -180 ||
       longitude > 180
     ) {
-      setStageFormError('Enter a valid longitude between -180 and 180.')
-      return
+      setStageFormError("Enter a valid longitude between -180 and 180.");
+      return;
     }
 
     if (
@@ -355,13 +402,13 @@ export default function RouteManagement() {
       position > activeStages.length + 1
     ) {
       setStageFormError(
-        `Position must be between 1 and ${activeStages.length + 1}.`
-      )
-      return
+        `Position must be between 1 and ${activeStages.length + 1}.`,
+      );
+      return;
     }
 
-    setStageFormLoading(true)
-    setStageFormError('')
+    setStageFormLoading(true);
+    setStageFormError("");
 
     try {
       await createAdminStage(
@@ -372,140 +419,151 @@ export default function RouteManagement() {
           longitude,
           position,
         },
-        csrfToken
-      )
+        csrfToken,
+      );
 
-      resetStageForm()
-      setStageFormRouteId(null)
+      resetStageForm();
+      setStageFormRouteId(null);
 
-      await loadRouteStages(routeId)
+      await loadRouteStages(routeId);
 
       try {
-        const refreshedRoutes = await getAdminRoutes()
-        setRoutes(refreshedRoutes)
+        const refreshedRoutes = await getAdminRoutes();
+        setRoutes(refreshedRoutes);
       } catch {
         // Stage creation succeeded; route-list refresh can be retried separately.
       }
     } catch (err) {
-      setStageFormError(err.message || 'Unable to create stage.')
+      setStageFormError(err.message || "Unable to create stage.");
     } finally {
-      setStageFormLoading(false)
+      setStageFormLoading(false);
     }
   }
 
   function openCreate() {
-    setRouteName('')
-    setRouteDescription('')
-    setModalError('')
-    setModal({ type: 'create' })
+    setRouteName("");
+    setRouteDescription("");
+    setModalError("");
+    setModal({ type: "create" });
   }
 
   function openEdit(route) {
-    setRouteName(route.name || '')
-    setRouteDescription(route.description || '')
-    setModalError('')
-    setModal({ type: 'edit', route })
+    setRouteName(route.name || "");
+    setRouteDescription(route.description || "");
+    setModalError("");
+    setModal({ type: "edit", route });
   }
 
   function closeModal() {
-    if (modalLoading) return
+    if (modalLoading) return;
 
-    setModal(null)
-    setModalError('')
+    setModal(null);
+    setModalError("");
   }
 
   async function handleRouteSubmit(event) {
-    event.preventDefault()
-    setModalError('')
+    event.preventDefault();
+    setModalError("");
 
-    const name = routeName.trim()
-    const description = routeDescription.trim()
+    const name = routeName.trim();
+    const description = routeDescription.trim();
 
     if (!name) {
-      setModalError('Please enter a route name.')
-      return
+      setModalError("Please enter a route name.");
+      return;
     }
 
-    setModalLoading(true)
+    setModalLoading(true);
 
     try {
-      if (modal.type === 'create') {
-        await createAdminRoute({ name, description }, csrfToken)
+      let createdRoute = null;
+
+      if (modal.type === "create") {
+        const result = await createAdminRoute({ name, description }, csrfToken);
+        createdRoute = result.route;
       } else {
         await updateAdminRoute(
           modal.route.id,
           { name, description },
-          csrfToken
-        )
+          csrfToken,
+        );
       }
 
-      setModal(null)
-      await loadRoutes()
+      setModal(null);
+      await loadRoutes();
+
+      if (createdRoute?.id) {
+        resetStageForm();
+        setNewStagePosition("1");
+        setExpandedRouteId(createdRoute.id);
+        setStageFormRouteId(createdRoute.id);
+        await loadRouteStages(createdRoute.id);
+      }
     } catch (err) {
-      setModalError(err.message || 'Unable to save route.')
+      setModalError(err.message || "Unable to save route.");
     } finally {
-      setModalLoading(false)
+      setModalLoading(false);
     }
   }
 
   async function handleStatusChange(route) {
-    const activating = !route.is_active
-    const action = activating ? 'activate' : 'deactivate'
+    const activating = !route.is_active;
+    const action = activating ? "activate" : "deactivate";
 
     const confirmed = window.confirm(
-      `${activating ? 'Activate' : 'Deactivate'} route "${route.name}"?`
-    )
+      `${activating ? "Activate" : "Deactivate"} route "${route.name}"?`,
+    );
 
-    if (!confirmed) return
+    if (!confirmed) return;
 
-    setActionLoadingId(route.id)
-    setError('')
+    setActionLoadingId(route.id);
+    setError("");
 
     try {
       if (activating) {
-        await activateAdminRoute(route.id, csrfToken)
+        await activateAdminRoute(route.id, csrfToken);
       } else {
-        await deactivateAdminRoute(route.id, csrfToken)
+        await deactivateAdminRoute(route.id, csrfToken);
       }
 
-      await loadRoutes()
+      await loadRoutes();
     } catch (err) {
-      setError(err.message || `Unable to ${action} route.`)
+      setError(err.message || `Unable to ${action} route.`);
     } finally {
-      setActionLoadingId(null)
+      setActionLoadingId(null);
     }
   }
 
   async function handleDelete(route) {
     const confirmed = window.confirm(
-      `Permanently delete route "${route.name}"?\n\nThis action cannot be undone. Routes with stages or matatu dependencies cannot be deleted.`
-    )
+      `Permanently delete route "${route.name}"?\n\nThis action cannot be undone. Routes with stages or matatu dependencies cannot be deleted.`,
+    );
 
-    if (!confirmed) return
+    if (!confirmed) return;
 
-    setActionLoadingId(route.id)
-    setError('')
+    setActionLoadingId(route.id);
+    setError("");
 
     try {
-      await deleteAdminRoute(route.id, csrfToken)
-      await loadRoutes()
+      await deleteAdminRoute(route.id, csrfToken);
+      await loadRoutes();
     } catch (err) {
-      const dependencies = err.data?.dependencies
+      const dependencies = err.data?.dependencies;
 
       if (err.status === 409 && dependencies) {
         setError(
-          `Cannot delete "${route.name}". It has ${dependencies.stages || 0} stage(s) and ${dependencies.matatus || 0} matatu(s) depending on it.`
-        )
+          `Cannot delete "${route.name}". It has ${dependencies.stages || 0} stage(s) and ${dependencies.matatus || 0} matatu(s) depending on it.`,
+        );
       } else {
-        setError(err.message || 'Unable to delete route.')
+        setError(err.message || "Unable to delete route.");
       }
     } finally {
-      setActionLoadingId(null)
+      setActionLoadingId(null);
     }
   }
 
-  const activeCount = routes.filter((item) => item.is_active).length
-  const inactiveCount = routes.length - activeCount
+  const activeCount = routes.filter((item) => item.is_active).length;
+  const inactiveCount = routes.length - activeCount;
 
   return (
     <div className="mx-auto max-w-7xl space-y-7">
@@ -534,19 +592,17 @@ export default function RouteManagement() {
 
       <section className="grid gap-4 sm:grid-cols-3">
         {[
-          { label: 'Total routes', value: routes.length },
-          { label: 'Active routes', value: activeCount },
-          { label: 'Inactive routes', value: inactiveCount },
+          { label: "Total routes", value: routes.length },
+          { label: "Active routes", value: activeCount },
+          { label: "Inactive routes", value: inactiveCount },
         ].map((item) => (
           <article
             key={item.label}
             className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm"
           >
-            <p className="text-sm font-medium text-slate-500">
-              {item.label}
-            </p>
+            <p className="text-sm font-medium text-slate-500">{item.label}</p>
             <p className="mt-2 text-3xl font-bold tracking-tight text-slate-900">
-              {loading ? '-' : item.value}
+              {loading ? "-" : item.value}
             </p>
           </article>
         ))}
@@ -556,7 +612,6 @@ export default function RouteManagement() {
         <div className="flex flex-col gap-3 border-b border-slate-100 p-5 sm:flex-row sm:items-center sm:justify-between sm:p-6">
           <div>
             <h3 className="font-bold text-slate-900">Registered routes</h3>
-
           </div>
 
           <button
@@ -565,7 +620,7 @@ export default function RouteManagement() {
             disabled={loading}
             className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 px-3 py-2 text-sm font-semibold text-slate-600 transition hover:bg-slate-50 disabled:opacity-50"
           >
-            <RefreshCw size={16} className={loading ? 'animate-spin' : ''} />
+            <RefreshCw size={16} className={loading ? "animate-spin" : ""} />
             Refresh
           </button>
         </div>
@@ -619,7 +674,7 @@ export default function RouteManagement() {
           </div>
         ) : !error ? (
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[850px] text-left text-sm">
+            <table className="w-full min-w-212.5 text-left text-sm">
               <thead>
                 <tr className="border-b border-slate-100 bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
                   <th className="px-5 py-4 font-semibold">Route</th>
@@ -632,546 +687,707 @@ export default function RouteManagement() {
 
               <tbody>
                 {routes.map((route) => {
-                  const actionBusy = actionLoadingId === route.id
-                  const stages = routeStages[route.id] || []
-        const activeStages = stages
-          .filter((stage) => !stage.is_archived)
-          .sort((a, b) => a.sequence_number - b.sequence_number)
+                  const actionBusy = actionLoadingId === route.id;
+                  const stages = routeStages[route.id] || [];
+                  const activeStages = stages
+                    .filter((stage) => !stage.is_archived)
+                    .sort((a, b) => a.sequence_number - b.sequence_number);
 
                   return (
                     <Fragment key={route.id}>
-<tr
-                      key={route.id}
-                      className="border-b border-slate-50 last:border-0 hover:bg-slate-50/70"
-                    >
-                      <td className="px-5 py-4">
-                        <div className="flex items-start gap-3">
-                          <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
-                            <MapPin size={17} />
+                      <tr
+                        key={route.id}
+                        className="border-b border-slate-50 last:border-0 hover:bg-slate-50/70"
+                      >
+                        <td className="px-5 py-4">
+                          <div className="flex items-start gap-3">
+                            <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
+                              <MapPin size={17} />
+                            </div>
+                            <div>
+                              <p className="font-semibold text-slate-800">
+                                {route.name}
+                              </p>
+                              <p className="mt-1 max-w-sm text-xs text-slate-500">
+                                {route.description || "No description provided"}
+                              </p>
+                            </div>
                           </div>
-                          <div>
-                            <p className="font-semibold text-slate-800">
-                              {route.name}
-                            </p>
-                            <p className="mt-1 max-w-sm text-xs text-slate-500">
-                              {route.description || 'No description provided'}
-                            </p>
-                          </div>
-                        </div>
-                      </td>
+                        </td>
 
-                      <td className="px-5 py-4 text-slate-600">
-                        {route.stage_count ?? 0}
-                      </td>
+                        <td className="px-5 py-4 text-slate-600">
+                          {route.stage_count ?? 0}
+                        </td>
 
-                      <td className="px-5 py-4">
-                        <span
-                          className={`inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ${
-                            route.is_active
-                              ? 'bg-primary/10 text-primary'
-                              : 'bg-amber-50 text-amber-700'
-                          }`}
-                        >
-                          {route.is_active ? 'Active' : 'Inactive'}
-                        </span>
-                      </td>
-
-                      <td className="px-5 py-4 text-slate-600">
-                        {route.updated_at
-                          ? new Date(route.updated_at).toLocaleDateString()
-                          : '-'}
-                      </td>
-
-                      <td className="px-5 py-4">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <button
-                            type="button"
-                            onClick={() => toggleRouteStages(route.id)}
-                            disabled={stageLoadingId === route.id}
-                            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
-                          >
-                            {expandedRouteId === route.id ? (
-                              <>
-                                <ChevronUp size={14} />
-                                Hide stages
-                              </>
-                            ) : (
-                              <>
-                                <ChevronDown size={14} />
-                                Manage stages
-                              </>
-                            )}
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => openEdit(route)}
-                            disabled={actionBusy}
-                            className="inline-flex items-center gap-1.5 rounded-lg border border-primary/30 bg-primary/10 px-3 py-2 text-xs font-semibold text-primary hover:bg-primary/15 disabled:opacity-50"
-                          >
-                            <Pencil size={14} />
-                            Edit
-                          </button>
-
-                          <button
-                            type="button"
-                            onClick={() => handleStatusChange(route)}
-                            disabled={actionBusy}
-                            className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-semibold disabled:opacity-50 ${
+                        <td className="px-5 py-4">
+                          <span
+                            className={`inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ${
                               route.is_active
-                                ? 'border-amber-200 bg-amber-50 text-amber-700 hover:bg-amber-100'
-                                : 'border-primary/30 bg-primary/10 text-primary hover:bg-primary/15'
+                                ? "bg-primary/10 text-primary"
+                                : "bg-amber-50 text-amber-700"
                             }`}
                           >
-                            <Power size={14} />
-                            {actionBusy
-                              ? 'Working...'
-                              : route.is_active
-                                ? 'Deactivate'
-                                : 'Activate'}
-                          </button>
+                            {route.is_active ? "Active" : "Inactive"}
+                          </span>
+                        </td>
 
-                          <button
-                            type="button"
-                            onClick={() => handleDelete(route)}
-                            disabled={actionBusy}
-                            className="inline-flex items-center gap-1.5 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-700 hover:bg-rose-100 disabled:opacity-50"
-                          >
-                            <Trash2 size={14} />
-                            {actionBusy ? 'Working...' : 'Delete'}
-                          </button>
-                        </div>
-                      </td>
-</tr>
-                    {expandedRouteId === route.id && (
-                      <tr className="border-b border-slate-100 bg-slate-50/70">
-                        <td colSpan={5} className="px-5 py-5">
-                          {stageLoadingId === route.id ? (
-                            <div className="py-4 text-sm text-slate-500">
-                              Loading stages...
-                            </div>
-                          ) : stageErrors[route.id] ? (
-                            <div className="flex flex-wrap items-center gap-3 py-3">
-                              <p className="text-sm text-rose-600">
-                                {stageErrors[route.id]}
-                              </p>
-                              <button
-                                type="button"
-                                onClick={() => loadRouteStages(route.id)}
-                                className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
-                              >
-                                Retry
-                              </button>
-                            </div>
-                          ) : (
-                            <div>
-                              <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-                                <h3 className="font-semibold text-slate-800">
-                                  Stages for {route.name}
-                                </h3>
-                                <p className="text-xs text-slate-500">
-                                  {stages.filter((stage) => !stage.is_archived).length} active
-                                  {' · '}
-                                  {stages.filter((stage) => stage.is_archived).length} archived
-                                </p>
+                        <td className="px-5 py-4 text-slate-600">
+                          {route.updated_at
+                            ? new Date(route.updated_at).toLocaleDateString()
+                            : "-"}
+                        </td>
 
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    const activeCount = stages.filter(
-                                      (stage) => !stage.is_archived
-                                    ).length
-
-                                    if (stageFormRouteId === route.id) {
-                                      setStageFormRouteId(null)
-                                      setStageFormError('')
-                                    } else {
-                                      setStageFormRouteId(route.id)
-                                      setNewStagePosition(String(activeCount + 1))
-                                      setStageFormError('')
-                                    }
-                                  }}
-                                  className="inline-flex items-center gap-2 rounded-lg bg-primary px-3 py-2 text-xs font-semibold text-primary-content hover:bg-primary/90"
-                                >
-                                  <Plus size={14} />
-                                  {stageFormRouteId === route.id ? 'Cancel' : 'Add stage'}
-                                </button>
-                              </div>
-
-                              {stageFormRouteId === route.id && (
-                                <form
-                                  onSubmit={handleCreateStage}
-                                  className="mb-5 rounded-xl border border-primary/20 bg-white p-4"
-                                >
-                                  <h4 className="mb-4 text-sm font-semibold text-slate-800">
-                                    Add a stage to {route.name}
-                                  </h4>
-
-                                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-                                    <div className="lg:col-span-2">
-                                      <label className="mb-1.5 block text-xs font-semibold text-slate-600">
-                                        Stage name *
-                                      </label>
-                                      <input
-                                        type="text"
-                                        value={newStageName}
-                                        onChange={(event) => setNewStageName(event.target.value)}
-                                        placeholder="e.g. Kasarani"
-                                        required
-                                        maxLength={100}
-                                        className={inputClass}
-                                      />
-                                    </div>
-
-                                    <div>
-                                      <label className="mb-1.5 block text-xs font-semibold text-slate-600">
-                                        Latitude *
-                                      </label>
-                                      <input
-                                        type="number"
-                                        step="any"
-                                        min="-90"
-                                        max="90"
-                                        value={newStageLatitude}
-                                        onChange={(event) => setNewStageLatitude(event.target.value)}
-                                        placeholder="-1.2345"
-                                        required
-                                        className={inputClass}
-                                      />
-                                    </div>
-
-                                    <div>
-                                      <label className="mb-1.5 block text-xs font-semibold text-slate-600">
-                                        Longitude *
-                                      </label>
-                                      <input
-                                        type="number"
-                                        step="any"
-                                        min="-180"
-                                        max="180"
-                                        value={newStageLongitude}
-                                        onChange={(event) => setNewStageLongitude(event.target.value)}
-                                        placeholder="36.8765"
-                                        required
-                                        className={inputClass}
-                                      />
-                                    </div>
-
-                                    <div>
-                                      <label className="mb-1.5 block text-xs font-semibold text-slate-600">
-                                        Insert at position *
-                                      </label>
-                                      <input
-                                        type="number"
-                                        min="1"
-                                        max={stages.filter((stage) => !stage.is_archived).length + 1}
-                                        step="1"
-                                        value={newStagePosition}
-                                        onChange={(event) => setNewStagePosition(event.target.value)}
-                                        required
-                                        className={inputClass}
-                                      />
-                                      <p className="mt-1 text-xs text-slate-500">
-                                        Active stages only; defaults to the end.
-                                      </p>
-                                    </div>
-                                  </div>
-
-                                  {stageFormError && (
-                                    <p className="mt-3 rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-700">
-                                      {stageFormError}
-                                    </p>
-                                  )}
-
-                                  <div className="mt-4 flex justify-end gap-2">
-                                    <button
-                                      type="button"
-                                      onClick={() => {
-                                        setStageFormRouteId(null)
-                                        resetStageForm()
-                                      }}
-                                      disabled={stageFormLoading}
-                                      className="rounded-lg border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-600 hover:bg-slate-50 disabled:opacity-50"
-                                    >
-                                      Cancel
-                                    </button>
-
-                                    <button
-                                      type="submit"
-                                      disabled={stageFormLoading}
-                                      className="rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-content hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-50"
-                                    >
-                                      {stageFormLoading ? 'Creating...' : 'Create stage'}
-                                    </button>
-                                  </div>
-                                </form>
-                              )}
-
-                              {stages.length === 0 ? (
-                                <p className="rounded-lg border border-dashed border-slate-200 bg-white px-4 py-6 text-center text-sm text-slate-500">
-                                  No stages have been added to this route yet.
-                                </p>
+                        <td className="px-5 py-4">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <button
+                              type="button"
+                              onClick={() => toggleRouteStages(route.id)}
+                              disabled={stageLoadingId === route.id}
+                              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+                            >
+                              {expandedRouteId === route.id ? (
+                                <>
+                                  <ChevronUp size={14} />
+                                  Hide stages
+                                </>
                               ) : (
-              <>
-                                {reorderingRouteId === route.id && (
-                          <p className="text-xs text-primary">
-                            Saving stage order...
-                          </p>
-                        )}
-
-                        {reorderErrors[route.id] && (
-                          <p className="rounded-lg bg-rose-50 px-3 py-2 text-xs text-rose-700">
-                            {reorderErrors[route.id]}
-                          </p>
-                        )}
-
-                        <ol className="space-y-2">
-                                  {stages.map((stage) => (
-                                    <li
-  key={stage.id}
-  className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-slate-200 bg-white px-4 py-3"
->
-  <div className="flex min-w-0 items-start gap-3">
-    <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-xs font-bold text-primary">
-      {stage.sequence_number}
-    </span>
-    <div className="min-w-0">
-      <p className="font-medium text-slate-800">{stage.name}</p>
-      <p className="mt-1 text-xs text-slate-500">
-        {stage.latitude != null && stage.longitude != null
-          ? `${stage.latitude}, ${stage.longitude}`
-          : 'Coordinates not set'}
-      </p>
-    </div>
-  </div>
-
-  <div className="flex flex-wrap items-center gap-2">
-    <span
-      className={`rounded-full px-2.5 py-1 text-xs font-semibold ${
-        stage.is_archived
-          ? 'bg-amber-50 text-amber-700'
-          : 'bg-primary/10 text-primary'
-      }`}
-    >
-      {stage.is_archived ? 'Archived' : 'Active'}
-    </span>
-
-    {!stage.is_archived && (
-      <>
-        <button
-          type="button"
-          title="Move stage up"
-          aria-label={`Move ${stage.name} up`}
-          disabled={
-            reorderingRouteId === route.id ||
-            activeStages.findIndex((item) => item.id === stage.id) <= 0
-          }
-          onClick={() => handleReorderStage(stage.id, route.id, -1)}
-          className="rounded-lg border border-slate-200 p-2 text-slate-600 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
-        >
-          <ChevronUp size={15} />
-        </button>
-        <button
-          type="button"
-          title="Move stage down"
-          aria-label={`Move ${stage.name} down`}
-          disabled={
-            reorderingRouteId === route.id ||
-            activeStages.findIndex((item) => item.id === stage.id) ===
-              activeStages.length - 1
-          }
-          onClick={() => handleReorderStage(stage.id, route.id, 1)}
-          className="rounded-lg border border-slate-200 p-2 text-slate-600 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
-        >
-          <ChevronDown size={15} />
-        </button>
-      </>
-    )}
-
-    <button
-      type="button"
-      disabled={editStageLoading}
-      onClick={() => {
-        if (editingStageId === stage.id) {
-          setEditingStageId(null)
-          setEditStageError('')
-        } else {
-          setEditingStageId(stage.id)
-          setEditStageName(stage.name || '')
-          setEditStageLatitude(
-            stage.latitude == null ? '' : String(stage.latitude)
-          )
-          setEditStageLongitude(
-            stage.longitude == null ? '' : String(stage.longitude)
-          )
-          setEditStageError('')
-        }
-      }}
-      className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
-    >
-      <Pencil size={13} />
-      {editingStageId === stage.id ? 'Cancel' : 'Edit'}
-    </button>
-
-    {!stage.is_archived && (
-      <button
-        type="button"
-        disabled={archivingStageId === stage.id || editStageLoading}
-        onClick={() =>
-          handleArchiveStage(stage.id, route.id, stage.name)
-        }
-        className="inline-flex items-center gap-1.5 rounded-lg border border-amber-200 px-3 py-2 text-xs font-semibold text-amber-700 hover:bg-amber-50 disabled:cursor-not-allowed disabled:opacity-50"
-      >
-        {archivingStageId === stage.id ? 'Archiving...' : 'Archive'}
-      </button>
-    )}
-
-    {stage.is_archived && (
-      <div className="flex flex-wrap items-center gap-2">
-        <input
-          type="number"
-          min="1"
-          max={stages.filter((item) => !item.is_archived).length + 1}
-          step="1"
-          value={restoreStagePosition}
-          onChange={(event) => {
-            setRestoreStagePosition(event.target.value)
-            setRestoreStageError('')
-          }}
-          aria-label={`New position for ${stage.name}`}
-          className="w-20 rounded-lg border border-slate-200 px-2 py-2 text-xs outline-none focus:border-primary"
-        />
-        <button
-          type="button"
-          disabled={restoringStageId === stage.id}
-          onClick={() => handleRestoreStage(stage.id, route.id)}
-          className="inline-flex items-center gap-1.5 rounded-lg border border-primary/30 px-3 py-2 text-xs font-semibold text-primary hover:bg-primary/10 disabled:cursor-not-allowed disabled:opacity-50"
-        >
-          {restoringStageId === stage.id ? 'Restoring...' : 'Restore'}
-        </button>
-        <button
-          type="button"
-          disabled={deletingStageId === stage.id || restoringStageId === stage.id}
-          onClick={() =>
-            handleDeleteStage(stage.id, route.id, stage.name)
-          }
-          className="inline-flex items-center gap-1.5 rounded-lg border border-rose-200 px-3 py-2 text-xs font-semibold text-rose-700 hover:bg-rose-50 disabled:cursor-not-allowed disabled:opacity-50"
-        >
-          {deletingStageId === stage.id ? 'Deleting...' : 'Delete permanently'}
-        </button>
-      </div>
-    )}
-  </div>
-
-  {restoreStageError && stage.is_archived && (
-    <p className="w-full rounded-lg bg-rose-50 px-3 py-2 text-xs text-rose-700">
-      {restoreStageError}
-    </p>
-  )}
-
-  {deleteStageErrors[stage.id] && stage.is_archived && (
-    <p className="w-full rounded-lg bg-rose-50 px-3 py-2 text-xs text-rose-700">
-      {deleteStageErrors[stage.id]}
-    </p>
-  )}
-
-  {editingStageId === stage.id && (
-    <form
-      onSubmit={(event) => handleUpdateStage(event, stage.id, route.id)}
-      className="w-full rounded-xl border border-primary/20 bg-slate-50 p-4"
-    >
-      <h4 className="mb-3 text-sm font-semibold text-slate-800">
-        Edit stage: {stage.name}
-      </h4>
-
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-        <div>
-          <label className="mb-1.5 block text-xs font-semibold text-slate-600">
-            Stage name *
-          </label>
-          <input
-            type="text"
-            value={editStageName}
-            onChange={(event) => setEditStageName(event.target.value)}
-            maxLength={100}
-            required
-            className={inputClass}
-          />
-        </div>
-
-        <div>
-          <label className="mb-1.5 block text-xs font-semibold text-slate-600">
-            Latitude *
-          </label>
-          <input
-            type="number"
-            step="any"
-            min="-90"
-            max="90"
-            value={editStageLatitude}
-            onChange={(event) => setEditStageLatitude(event.target.value)}
-            required
-            className={inputClass}
-          />
-        </div>
-
-        <div>
-          <label className="mb-1.5 block text-xs font-semibold text-slate-600">
-            Longitude *
-          </label>
-          <input
-            type="number"
-            step="any"
-            min="-180"
-            max="180"
-            value={editStageLongitude}
-            onChange={(event) => setEditStageLongitude(event.target.value)}
-            required
-            className={inputClass}
-          />
-        </div>
-      </div>
-
-      {editStageError && (
-        <p className="mt-3 rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-700">
-          {editStageError}
-        </p>
-      )}
-
-      <div className="mt-4 flex justify-end gap-2">
-        <button
-          type="button"
-          disabled={editStageLoading}
-          onClick={() => {
-            setEditingStageId(null)
-            setEditStageError('')
-          }}
-          className="rounded-lg border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-600 hover:bg-slate-50 disabled:opacity-50"
-        >
-          Cancel
-        </button>
-
-        <button
-          type="submit"
-          disabled={editStageLoading}
-          className="rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-content hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-50"
-        >
-          {editStageLoading ? 'Saving...' : 'Save changes'}
-        </button>
-      </div>
-    </form>
-  )}
-</li>
-                                  ))}
-                                </ol>
-              </>
+                                <>
+                                  <ChevronDown size={14} />
+                                  Manage stages
+                                </>
                               )}
-                            </div>
-                          )}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => openEdit(route)}
+                              disabled={actionBusy}
+                              className="inline-flex items-center gap-1.5 rounded-lg border border-primary/30 bg-primary/10 px-3 py-2 text-xs font-semibold text-primary hover:bg-primary/15 disabled:opacity-50"
+                            >
+                              <Pencil size={14} />
+                              Edit
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={() => handleStatusChange(route)}
+                              disabled={actionBusy}
+                              className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-semibold disabled:opacity-50 ${
+                                route.is_active
+                                  ? "border-amber-200 bg-amber-50 text-amber-700 hover:bg-amber-100"
+                                  : "border-primary/30 bg-primary/10 text-primary hover:bg-primary/15"
+                              }`}
+                            >
+                              <Power size={14} />
+                              {actionBusy
+                                ? "Working..."
+                                : route.is_active
+                                  ? "Deactivate"
+                                  : "Activate"}
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={() => handleDelete(route)}
+                              disabled={actionBusy}
+                              className="inline-flex items-center gap-1.5 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-700 hover:bg-rose-100 disabled:opacity-50"
+                            >
+                              <Trash2 size={14} />
+                              {actionBusy ? "Working..." : "Delete"}
+                            </button>
+                          </div>
                         </td>
                       </tr>
-                    )}
+                      {expandedRouteId === route.id && (
+                        <tr className="border-b border-slate-100 bg-slate-50/70">
+                          <td colSpan={5} className="px-5 py-5">
+                            {stageLoadingId === route.id ? (
+                              <div className="py-4 text-sm text-slate-500">
+                                Loading stages...
+                              </div>
+                            ) : stageErrors[route.id] ? (
+                              <div className="flex flex-wrap items-center gap-3 py-3">
+                                <p className="text-sm text-rose-600">
+                                  {stageErrors[route.id]}
+                                </p>
+                                <button
+                                  type="button"
+                                  onClick={() => loadRouteStages(route.id)}
+                                  className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                                >
+                                  Retry
+                                </button>
+                              </div>
+                            ) : (
+                              <div>
+                                <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+                                  <h3 className="font-semibold text-slate-800">
+                                    Stages for {route.name}
+                                  </h3>
+                                  <p className="text-xs text-slate-500">
+                                    {
+                                      stages.filter(
+                                        (stage) => !stage.is_archived,
+                                      ).length
+                                    }{" "}
+                                    active
+                                    {" · "}
+                                    {
+                                      stages.filter(
+                                        (stage) => stage.is_archived,
+                                      ).length
+                                    }{" "}
+                                    archived
+                                  </p>
+
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      const activeCount = stages.filter(
+                                        (stage) => !stage.is_archived,
+                                      ).length;
+
+                                      if (stageFormRouteId === route.id) {
+                                        setStageFormRouteId(null);
+                                        resetStageForm();
+                                      } else {
+                                        resetStageForm();
+                                        setStageFormRouteId(route.id);
+                                        setNewStagePosition(
+                                          String(activeCount + 1),
+                                        );
+                                      }
+                                    }}
+                                    className="inline-flex items-center gap-2 rounded-lg bg-primary px-3 py-2 text-xs font-semibold text-primary-content hover:bg-primary/90"
+                                  >
+                                    <Plus size={14} />
+                                    {stageFormRouteId === route.id
+                                      ? "Cancel"
+                                      : "Add stage"}
+                                  </button>
+                                </div>
+
+                                {stageFormRouteId === route.id && (
+                                  <form
+                                    onSubmit={handleCreateStage}
+                                    className="mb-5 rounded-xl border border-primary/20 bg-white p-4"
+                                  >
+                                    <h4 className="mb-4 text-sm font-semibold text-slate-800">
+                                      Add a stage to {route.name}
+                                    </h4>
+
+                                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                                      <div className="lg:col-span-2">
+                                        <label className="mb-1.5 block text-xs font-semibold text-slate-600">
+                                          Stage name *
+                                        </label>
+                                        <input
+                                          type="text"
+                                          value={newStageName}
+                                          onChange={(event) =>
+                                            setNewStageName(event.target.value)
+                                          }
+                                          placeholder="e.g. Kasarani"
+                                          required
+                                          maxLength={100}
+                                          className={inputClass}
+                                        />
+                                      </div>
+
+                                      <div>
+                                        <label className="mb-1.5 block text-xs font-semibold text-slate-600">
+                                          Latitude *
+                                        </label>
+                                        <input
+                                          type="number"
+                                          step="any"
+                                          min="-90"
+                                          max="90"
+                                          value={newStageLatitude}
+                                          onChange={(event) => {
+                                            setNewStageLatitude(
+                                              event.target.value,
+                                            );
+                                            setLocationError("");
+                                          }}
+                                          placeholder="-1.2345"
+                                          required
+                                          className={inputClass}
+                                        />
+                                      </div>
+
+                                      <div>
+                                        <label className="mb-1.5 block text-xs font-semibold text-slate-600">
+                                          Longitude *
+                                        </label>
+                                        <input
+                                          type="number"
+                                          step="any"
+                                          min="-180"
+                                          max="180"
+                                          value={newStageLongitude}
+                                          onChange={(event) => {
+                                            setNewStageLongitude(
+                                              event.target.value,
+                                            );
+                                            setLocationError("");
+                                          }}
+                                          placeholder="36.8765"
+                                          required
+                                          className={inputClass}
+                                        />
+                                      </div>
+
+                                      <div className="flex items-end sm:col-span-2 lg:col-span-4">
+                                        <button
+                                          type="button"
+                                          onClick={handleUseCurrentLocation}
+                                          disabled={
+                                            locatingStage || stageFormLoading
+                                          }
+                                          aria-label="Use current device location for stage coordinates"
+                                          aria-busy={locatingStage}
+                                          className="btn btn-outline btn-sm min-h-11 gap-2"
+                                        >
+                                          <LocateFixed
+                                            size={16}
+                                            aria-hidden="true"
+                                          />
+                                          {locatingStage
+                                            ? "Getting current location..."
+                                            : "Use current location"}
+                                        </button>
+                                      </div>
+
+                                      <div>
+                                        <label className="mb-1.5 block text-xs font-semibold text-slate-600">
+                                          Insert at position *
+                                        </label>
+                                        <input
+                                          type="number"
+                                          min="1"
+                                          max={
+                                            stages.filter(
+                                              (stage) => !stage.is_archived,
+                                            ).length + 1
+                                          }
+                                          step="1"
+                                          value={newStagePosition}
+                                          onChange={(event) =>
+                                            setNewStagePosition(
+                                              event.target.value,
+                                            )
+                                          }
+                                          required
+                                          className={inputClass}
+                                        />
+                                        <p className="mt-1 text-xs text-slate-500">
+                                          Active stages only; defaults to the
+                                          end.
+                                        </p>
+                                      </div>
+                                    </div>
+
+                                    {stageFormError && (
+                                      <p className="mt-3 rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-700">
+                                        {stageFormError}
+                                      </p>
+                                    )}
+
+                                    {locationError && (
+                                      <p
+                                        role="alert"
+                                        className="mt-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800"
+                                      >
+                                        {locationError}
+                                      </p>
+                                    )}
+
+                                    <div className="mt-4 flex justify-end gap-2">
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          setStageFormRouteId(null);
+                                          resetStageForm();
+                                        }}
+                                        disabled={stageFormLoading}
+                                        className="rounded-lg border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-600 hover:bg-slate-50 disabled:opacity-50"
+                                      >
+                                        Cancel
+                                      </button>
+
+                                      <button
+                                        type="submit"
+                                        disabled={stageFormLoading}
+                                        className="rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-content hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-50"
+                                      >
+                                        {stageFormLoading
+                                          ? "Creating..."
+                                          : "Create stage"}
+                                      </button>
+                                    </div>
+                                  </form>
+                                )}
+
+                                {stages.length === 0 ? (
+                                  <p className="rounded-lg border border-dashed border-slate-200 bg-white px-4 py-6 text-center text-sm text-slate-500">
+                                    No stages have been added to this route yet.
+                                  </p>
+                                ) : (
+                                  <>
+                                    {reorderingRouteId === route.id && (
+                                      <p className="text-xs text-primary">
+                                        Saving stage order...
+                                      </p>
+                                    )}
+
+                                    {reorderErrors[route.id] && (
+                                      <p className="rounded-lg bg-rose-50 px-3 py-2 text-xs text-rose-700">
+                                        {reorderErrors[route.id]}
+                                      </p>
+                                    )}
+
+                                    <ol className="space-y-2">
+                                      {stages.map((stage) => (
+                                        <li
+                                          key={stage.id}
+                                          className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-slate-200 bg-white px-4 py-3"
+                                        >
+                                          <div className="flex min-w-0 items-start gap-3">
+                                            <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-xs font-bold text-primary">
+                                              {stage.sequence_number}
+                                            </span>
+                                            <div className="min-w-0">
+                                              <p className="font-medium text-slate-800">
+                                                {stage.name}
+                                              </p>
+                                              <p className="mt-1 text-xs text-slate-500">
+                                                {stage.latitude != null &&
+                                                stage.longitude != null
+                                                  ? `${stage.latitude}, ${stage.longitude}`
+                                                  : "Coordinates not set"}
+                                              </p>
+                                            </div>
+                                          </div>
+
+                                          <div className="flex flex-wrap items-center gap-2">
+                                            <span
+                                              className={`rounded-full px-2.5 py-1 text-xs font-semibold ${
+                                                stage.is_archived
+                                                  ? "bg-amber-50 text-amber-700"
+                                                  : "bg-primary/10 text-primary"
+                                              }`}
+                                            >
+                                              {stage.is_archived
+                                                ? "Archived"
+                                                : "Active"}
+                                            </span>
+
+                                            {!stage.is_archived && (
+                                              <>
+                                                <button
+                                                  type="button"
+                                                  title="Move stage up"
+                                                  aria-label={`Move ${stage.name} up`}
+                                                  disabled={
+                                                    reorderingRouteId ===
+                                                      route.id ||
+                                                    activeStages.findIndex(
+                                                      (item) =>
+                                                        item.id === stage.id,
+                                                    ) <= 0
+                                                  }
+                                                  onClick={() =>
+                                                    handleReorderStage(
+                                                      stage.id,
+                                                      route.id,
+                                                      -1,
+                                                    )
+                                                  }
+                                                  className="rounded-lg border border-slate-200 p-2 text-slate-600 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
+                                                >
+                                                  <ChevronUp size={15} />
+                                                </button>
+                                                <button
+                                                  type="button"
+                                                  title="Move stage down"
+                                                  aria-label={`Move ${stage.name} down`}
+                                                  disabled={
+                                                    reorderingRouteId ===
+                                                      route.id ||
+                                                    activeStages.findIndex(
+                                                      (item) =>
+                                                        item.id === stage.id,
+                                                    ) ===
+                                                      activeStages.length - 1
+                                                  }
+                                                  onClick={() =>
+                                                    handleReorderStage(
+                                                      stage.id,
+                                                      route.id,
+                                                      1,
+                                                    )
+                                                  }
+                                                  className="rounded-lg border border-slate-200 p-2 text-slate-600 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
+                                                >
+                                                  <ChevronDown size={15} />
+                                                </button>
+                                              </>
+                                            )}
+
+                                            <button
+                                              type="button"
+                                              disabled={editStageLoading}
+                                              onClick={() => {
+                                                if (
+                                                  editingStageId === stage.id
+                                                ) {
+                                                  setEditingStageId(null);
+                                                  setEditStageError("");
+                                                } else {
+                                                  setEditingStageId(stage.id);
+                                                  setEditStageName(
+                                                    stage.name || "",
+                                                  );
+                                                  setEditStageLatitude(
+                                                    stage.latitude == null
+                                                      ? ""
+                                                      : String(stage.latitude),
+                                                  );
+                                                  setEditStageLongitude(
+                                                    stage.longitude == null
+                                                      ? ""
+                                                      : String(stage.longitude),
+                                                  );
+                                                  setEditStageError("");
+                                                }
+                                              }}
+                                              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+                                            >
+                                              <Pencil size={13} />
+                                              {editingStageId === stage.id
+                                                ? "Cancel"
+                                                : "Edit"}
+                                            </button>
+
+                                            {!stage.is_archived && (
+                                              <button
+                                                type="button"
+                                                disabled={
+                                                  archivingStageId ===
+                                                    stage.id || editStageLoading
+                                                }
+                                                onClick={() =>
+                                                  handleArchiveStage(
+                                                    stage.id,
+                                                    route.id,
+                                                    stage.name,
+                                                  )
+                                                }
+                                                className="inline-flex items-center gap-1.5 rounded-lg border border-amber-200 px-3 py-2 text-xs font-semibold text-amber-700 hover:bg-amber-50 disabled:cursor-not-allowed disabled:opacity-50"
+                                              >
+                                                {archivingStageId === stage.id
+                                                  ? "Archiving..."
+                                                  : "Archive"}
+                                              </button>
+                                            )}
+
+                                            {stage.is_archived && (
+                                              <div className="flex flex-wrap items-center gap-2">
+                                                <input
+                                                  type="number"
+                                                  min="1"
+                                                  max={
+                                                    stages.filter(
+                                                      (item) =>
+                                                        !item.is_archived,
+                                                    ).length + 1
+                                                  }
+                                                  step="1"
+                                                  value={restoreStagePosition}
+                                                  onChange={(event) => {
+                                                    setRestoreStagePosition(
+                                                      event.target.value,
+                                                    );
+                                                    setRestoreStageError("");
+                                                  }}
+                                                  aria-label={`New position for ${stage.name}`}
+                                                  className="w-20 rounded-lg border border-slate-200 px-2 py-2 text-xs outline-none focus:border-primary"
+                                                />
+                                                <button
+                                                  type="button"
+                                                  disabled={
+                                                    restoringStageId ===
+                                                    stage.id
+                                                  }
+                                                  onClick={() =>
+                                                    handleRestoreStage(
+                                                      stage.id,
+                                                      route.id,
+                                                    )
+                                                  }
+                                                  className="inline-flex items-center gap-1.5 rounded-lg border border-primary/30 px-3 py-2 text-xs font-semibold text-primary hover:bg-primary/10 disabled:cursor-not-allowed disabled:opacity-50"
+                                                >
+                                                  {restoringStageId === stage.id
+                                                    ? "Restoring..."
+                                                    : "Restore"}
+                                                </button>
+                                                <button
+                                                  type="button"
+                                                  disabled={
+                                                    deletingStageId ===
+                                                      stage.id ||
+                                                    restoringStageId ===
+                                                      stage.id
+                                                  }
+                                                  onClick={() =>
+                                                    handleDeleteStage(
+                                                      stage.id,
+                                                      route.id,
+                                                      stage.name,
+                                                    )
+                                                  }
+                                                  className="inline-flex items-center gap-1.5 rounded-lg border border-rose-200 px-3 py-2 text-xs font-semibold text-rose-700 hover:bg-rose-50 disabled:cursor-not-allowed disabled:opacity-50"
+                                                >
+                                                  {deletingStageId === stage.id
+                                                    ? "Deleting..."
+                                                    : "Delete permanently"}
+                                                </button>
+                                              </div>
+                                            )}
+                                          </div>
+
+                                          {restoreStageError &&
+                                            stage.is_archived && (
+                                              <p className="w-full rounded-lg bg-rose-50 px-3 py-2 text-xs text-rose-700">
+                                                {restoreStageError}
+                                              </p>
+                                            )}
+
+                                          {deleteStageErrors[stage.id] &&
+                                            stage.is_archived && (
+                                              <p className="w-full rounded-lg bg-rose-50 px-3 py-2 text-xs text-rose-700">
+                                                {deleteStageErrors[stage.id]}
+                                              </p>
+                                            )}
+
+                                          {editingStageId === stage.id && (
+                                            <form
+                                              onSubmit={(event) =>
+                                                handleUpdateStage(
+                                                  event,
+                                                  stage.id,
+                                                  route.id,
+                                                )
+                                              }
+                                              className="w-full rounded-xl border border-primary/20 bg-slate-50 p-4"
+                                            >
+                                              <h4 className="mb-3 text-sm font-semibold text-slate-800">
+                                                Edit stage: {stage.name}
+                                              </h4>
+
+                                              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                                                <div>
+                                                  <label className="mb-1.5 block text-xs font-semibold text-slate-600">
+                                                    Stage name *
+                                                  </label>
+                                                  <input
+                                                    type="text"
+                                                    value={editStageName}
+                                                    onChange={(event) =>
+                                                      setEditStageName(
+                                                        event.target.value,
+                                                      )
+                                                    }
+                                                    maxLength={100}
+                                                    required
+                                                    className={inputClass}
+                                                  />
+                                                </div>
+
+                                                <div>
+                                                  <label className="mb-1.5 block text-xs font-semibold text-slate-600">
+                                                    Latitude *
+                                                  </label>
+                                                  <input
+                                                    type="number"
+                                                    step="any"
+                                                    min="-90"
+                                                    max="90"
+                                                    value={editStageLatitude}
+                                                    onChange={(event) =>
+                                                      setEditStageLatitude(
+                                                        event.target.value,
+                                                      )
+                                                    }
+                                                    required
+                                                    className={inputClass}
+                                                  />
+                                                </div>
+
+                                                <div>
+                                                  <label className="mb-1.5 block text-xs font-semibold text-slate-600">
+                                                    Longitude *
+                                                  </label>
+                                                  <input
+                                                    type="number"
+                                                    step="any"
+                                                    min="-180"
+                                                    max="180"
+                                                    value={editStageLongitude}
+                                                    onChange={(event) =>
+                                                      setEditStageLongitude(
+                                                        event.target.value,
+                                                      )
+                                                    }
+                                                    required
+                                                    className={inputClass}
+                                                  />
+                                                </div>
+                                              </div>
+
+                                              {editStageError && (
+                                                <p className="mt-3 rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-700">
+                                                  {editStageError}
+                                                </p>
+                                              )}
+
+                                              <div className="mt-4 flex justify-end gap-2">
+                                                <button
+                                                  type="button"
+                                                  disabled={editStageLoading}
+                                                  onClick={() => {
+                                                    setEditingStageId(null);
+                                                    setEditStageError("");
+                                                  }}
+                                                  className="rounded-lg border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-600 hover:bg-slate-50 disabled:opacity-50"
+                                                >
+                                                  Cancel
+                                                </button>
+
+                                                <button
+                                                  type="submit"
+                                                  disabled={editStageLoading}
+                                                  className="rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-content hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-50"
+                                                >
+                                                  {editStageLoading
+                                                    ? "Saving..."
+                                                    : "Save changes"}
+                                                </button>
+                                              </div>
+                                            </form>
+                                          )}
+                                        </li>
+                                      ))}
+                                    </ol>
+                                  </>
+                                )}
+                              </div>
+                            )}
+                          </td>
+                        </tr>
+                      )}
                     </Fragment>
-                  )
+                  );
                 })}
               </tbody>
             </table>
@@ -1183,7 +1399,7 @@ export default function RouteManagement() {
         <div
           className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-slate-950/50 p-4"
           onMouseDown={(event) => {
-            if (event.target === event.currentTarget) closeModal()
+            if (event.target === event.currentTarget) closeModal();
           }}
         >
           <section
@@ -1198,7 +1414,7 @@ export default function RouteManagement() {
                   id="route-modal-title"
                   className="text-lg font-bold text-slate-900"
                 >
-                  {modal.type === 'create' ? 'Create route' : 'Edit route'}
+                  {modal.type === "create" ? "Create route" : "Edit route"}
                 </h3>
                 <p className="mt-1 text-sm text-slate-500">
                   Enter the route details below.
@@ -1276,10 +1492,10 @@ export default function RouteManagement() {
                   className="rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-primary-content hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-60"
                 >
                   {modalLoading
-                    ? 'Saving...'
-                    : modal.type === 'create'
-                      ? 'Create route'
-                      : 'Save changes'}
+                    ? "Saving..."
+                    : modal.type === "create"
+                      ? "Create route"
+                      : "Save changes"}
                 </button>
               </div>
             </form>
@@ -1287,5 +1503,5 @@ export default function RouteManagement() {
         </div>
       )}
     </div>
-  )
+  );
 }
