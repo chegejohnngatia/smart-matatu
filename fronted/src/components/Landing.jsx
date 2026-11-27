@@ -9,8 +9,8 @@ function Landing() {
   const { currentUser, logout } = useAuth();
   const navigate = useNavigate();
 
-  // Role tiles should open that role's login, even when the browser
-  // holds a session for a different role.
+  // Staff areas require the matching role's login, even when the browser
+  // holds a session for a different role. Passenger entry is public.
   async function openArea(role, path) {
     if (!currentUser || currentUser.role === role) {
       navigate(currentUser ? path : '/login', { state: { from: path } });
@@ -38,7 +38,7 @@ function Landing() {
         <div className="space-y-4">
           <button
             type="button"
-            onClick={() => openArea('passenger', '/passenger')}
+            onClick={() => navigate('/passenger?scan=1')}
             className={`${tileClasses} w-full`}
           >
             <div className="flex items-center gap-4">

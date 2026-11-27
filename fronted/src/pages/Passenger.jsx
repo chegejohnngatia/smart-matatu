@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { BusFront, Moon, QrCode, Sun, X } from "lucide-react";
 import { Html5Qrcode } from "html5-qrcode";
 import { api, ApiError } from "../api/client";
@@ -55,6 +55,7 @@ function updatedAgo(location, now) {
 
 function PassengerDashboard({ matatuId }) {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   const [trip, setTrip] = useState(initialTrip);
   const [history, setHistory] = useState([]);
   const [matatus, setMatatus] = useState([]);
@@ -69,7 +70,9 @@ function PassengerDashboard({ matatuId }) {
   const [heading, setHeading] = useState(null);
   const [destination, setDestination] = useState("");
   const [submitting, setSubmitting] = useState(false);
-  const [scanOpen, setScanOpen] = useState(false);
+  const [scanOpen, setScanOpen] = useState(
+    () => !matatuId && searchParams.get("scan") === "1"
+  );
   const [scanError, setScanError] = useState("");
   const [journeyContext, setJourneyContext] = useState(
     () => restoreJourneyContext(matatuId)
@@ -162,6 +165,12 @@ function PassengerDashboard({ matatuId }) {
     let scanHandled = false;
     let cleanupPromise;
     let startPromise;
+    let permissionStream;
+
+    const stopPermissionStream = () => {
+      permissionStream?.getTracks().forEach((track) => track.stop());
+      permissionStream = null;
+    };
 
     const stopAndClear = () => {
       cleanupPromise ||= (async () => {
@@ -170,6 +179,7 @@ function PassengerDashboard({ matatuId }) {
         } catch {
           /* Startup can fail before the camera opens. */
         }
+        stopPermissionStream();
         try {
           if (scanner.isScanning) await scanner.stop();
         } catch {
@@ -200,17 +210,42 @@ function PassengerDashboard({ matatuId }) {
       navigate(`/passenger/${scannedId}`, { replace: true });
     };
 
-    startPromise = scanner.start(
-      { facingMode: "environment" },
-      { fps: 10, qrbox: { width: 240, height: 240 } },
-      (value) => {
-        void handleScan(value);
-      },
-      () => {}
-    );
-    startPromise.catch(() => {
-      if (!disposed)
-        setScanError("Camera access is unavailable. Check your browser permissions.");
+    startPromise = (async () => {
+      if (!navigator.mediaDevices?.getUserMedia) {
+        throw new Error("Camera access requires HTTPS or localhost.");
+      }
+
+      permissionStream = await navigator.mediaDevices.getUserMedia({
+        audio: false,
+        video: { facingMode: { ideal: "environment" } },
+      });
+      if (disposed) {
+        stopPermissionStream();
+        return;
+      }
+
+      // The QR reader opens the camera itself after permission is granted.
+      stopPermissionStream();
+      await scanner.start(
+        { facingMode: "environment" },
+        { fps: 10, qrbox: { width: 240, height: 240 } },
+        (value) => {
+          void handleScan(value);
+        },
+        () => {}
+      );
+    })();
+    startPromise.catch((error) => {
+      if (disposed) return;
+      if (!navigator.mediaDevices?.getUserMedia || !window.isSecureContext) {
+        setScanError("Camera access requires a secure connection (HTTPS or localhost).");
+      } else if (error?.name === "NotFoundError") {
+        setScanError("No camera was found. Choose your vehicle from the list below.");
+      } else if (["NotAllowedError", "PermissionDeniedError"].includes(error?.name)) {
+        setScanError("Allow camera access in your browser settings, then try scanning again.");
+      } else {
+        setScanError("Camera access is unavailable. Check your browser permissions and try again.");
+      }
     });
 
     return () => {
