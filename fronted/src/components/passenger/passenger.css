@@ -76,6 +76,12 @@
   stroke-width: 3;
 }
 
+.map-stage-dot.map-stage-destination {
+  fill: var(--color-primary);
+  stroke: var(--color-base-100);
+  stroke-width: 4;
+}
+
 .passenger-map .leaflet-tooltip.map-stage-tooltip {
   border: 0;
   background: transparent;
@@ -107,6 +113,11 @@
   font-weight: 750;
   letter-spacing: 1px;
   opacity: .6;
+}
+
+.map-stage-destination-tooltip .map-stage-meta {
+  color: var(--color-primary);
+  opacity: 1;
 }
 
 .vehicle-marker {

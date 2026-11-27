@@ -128,7 +128,7 @@ export default function ConductorEmergencyAlerts() {
 
     const intervalId = setInterval(() => {
       loadEmergencyAlerts()
-    }, 1000)
+    }, 2500)
 
     return () => clearInterval(intervalId)
   }, [matatuId, loadEmergencyAlerts])
@@ -142,7 +142,7 @@ export default function ConductorEmergencyAlerts() {
 
     try {
       // Send the authenticated session's CSRF token.
-      await acknowledgeEmergencyAlert(alertId, csrfToken, matatuId)
+      await acknowledgeEmergencyAlert(alertId, csrfToken)
 
       setAcknowledgementMessage('Alert acknowledged successfully.')
 

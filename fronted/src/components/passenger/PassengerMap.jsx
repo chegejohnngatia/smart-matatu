@@ -58,7 +58,7 @@ function MapController({ located, location, following, onUserDrag, onZoomChange,
   return null;
 }
 
-export default function PassengerMap({ stages, location, registration, status }) {
+export default function PassengerMap({ stages, location, registration, status, destinationStageId }) {
   const [following, setFollowing] = useState(true);
   const [zoom, setZoom] = useState(null);
   const mapRef = useRef(null);
@@ -98,16 +98,30 @@ export default function PassengerMap({ stages, location, registration, status })
             <Polyline positions={routePositions} className="route-line" interactive={false} />
           </>
         )}
-        {located.map((stage, index) => (
-          <CircleMarker key={stage.id} center={stagePosition(stage)} radius={9} className="map-stage-dot">
-            <Tooltip direction="right" offset={[14, 0]} permanent className="map-stage-tooltip">
+        {located.map((stage, index) => {
+          const isDestination = String(stage.id) === String(destinationStageId);
+          return (
+          <CircleMarker
+            key={stage.id}
+            center={stagePosition(stage)}
+            radius={isDestination ? 12 : 9}
+            className={`map-stage-dot${isDestination ? " map-stage-destination" : ""}`}
+          >
+            <Tooltip
+              direction="right"
+              offset={[14, 0]}
+              permanent
+              className={`map-stage-tooltip${isDestination ? " map-stage-destination-tooltip" : ""}`}
+            >
               <span className="map-stage-name">{stage.name}</span>
+              {isDestination && <span className="map-stage-meta">YOUR STOP</span>}
               {(index === 0 || index === located.length - 1) && (
                 <span className="map-stage-meta">{index === 0 ? "START" : "END"}</span>
               )}
             </Tooltip>
           </CircleMarker>
-        ))}
+          );
+        })}
         {location && <VehicleMarker location={location} registration={registration} />}
         <MapController
           located={located}

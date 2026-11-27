@@ -9,11 +9,11 @@ import {
   ChevronDown,
   ChevronUp,
 } from 'lucide-react'
+import { useAuth } from '../../context/AuthContext'
 import {
   getDestinationChangeRequests,
   decideDestinationChangeRequest,
 } from '../../services/conductorApi'
-import { useAuth } from '../../context/AuthContext'
 
 export default function ConductorRequests() {
   const { currentUser, csrfToken } = useAuth()
@@ -48,7 +48,7 @@ export default function ConductorRequests() {
 
     const intervalId = setInterval(() => {
       loadRequests()
-    }, 1000)
+    }, 2500)
 
     return () => clearInterval(intervalId)
   }, [matatuId, loadRequests])

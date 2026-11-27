@@ -1,36 +1,45 @@
-
 const API_BASE_URL =
   import.meta.env.VITE_API_BASE_URL || '';
 
+function errorMessage(data, fallback) {
+  return data?.error?.message || data?.error || data?.message || fallback;
+}
+
 export async function getConductorDashboard(matatuId) {
-  const response = await fetch(
-    `${API_BASE_URL}/api/conductor/dashboard/${matatuId}`,
-    { credentials: 'include' }
-  );
+  const url = matatuId
+    ? `${API_BASE_URL}/api/conductor/dashboard/${matatuId}`
+    : `${API_BASE_URL}/api/conductor/dashboard`;
+  const response = await fetch(url, {
+    method: 'GET',
+    credentials: 'include',
+    headers: {
+      Accept: 'application/json',
+    },
+  });
 
   if (!response.ok) {
-    const errorData = await response.json().catch(() => ({}));
-
-    throw new Error(
-      errorData.error || `Dashboard request failed: ${response.status}`
-    );
+    const data = await response.json().catch(() => ({}));
+    throw new Error(errorMessage(data, `Dashboard request failed: ${response.status}`));
   }
 
   return response.json();
 }
 
 export async function getDestinationChangeRequests(matatuId) {
-  const response = await fetch(
-    `${API_BASE_URL}/api/conductor/destination-change-requests/${matatuId}`,
-    { credentials: 'include' }
-  );
-
+  const url = matatuId
+    ? `${API_BASE_URL}/api/conductor/destination-change-requests/${matatuId}`
+    : `${API_BASE_URL}/api/conductor/destination-change-requests`;
+  const response = await fetch(url, {
+    method: 'GET',
+    credentials: 'include',
+    headers: {
+      Accept: 'application/json',
+    },
+  });
   const data = await response.json().catch(() => ({}));
 
   if (!response.ok) {
-    throw new Error(
-      data.error || `Could not load requests: ${response.status}`
-    );
+    throw new Error(errorMessage(data, `Could not load requests: ${response.status}`));
   }
 
   return data.requests || [];
@@ -53,37 +62,37 @@ export async function decideDestinationChangeRequest(requestId, action, csrfToke
       body: JSON.stringify({ action }),
     }
   );
-
   const data = await response.json().catch(() => ({}));
 
   if (!response.ok) {
-    throw new Error(
-      data.error || `Could not resolve request: ${response.status}`
-    );
+    throw new Error(errorMessage(data, `Could not resolve request: ${response.status}`));
   }
 
   return data;
 }
 
 export async function getConductorEmergencyAlerts(matatuId) {
-  const response = await fetch(
-    `${API_BASE_URL}/api/conductor/emergency-alerts/${matatuId}`,
-    { credentials: 'include' }
-  );
-
+  const url = matatuId
+    ? `${API_BASE_URL}/api/conductor/emergency-alerts/${matatuId}`
+    : `${API_BASE_URL}/api/conductor/emergency-alerts`;
+  const response = await fetch(url, {
+    method: 'GET',
+    credentials: 'include',
+    headers: {
+      Accept: 'application/json',
+    },
+  });
   const data = await response.json().catch(() => ({}));
 
   if (!response.ok) {
-    throw new Error(
-      data.error || `Could not load emergency alerts: ${response.status}`
-    );
+    throw new Error(errorMessage(data, `Could not load emergency alerts: ${response.status}`));
   }
 
   return data;
 }
 
-// Acknowledge an emergency alert using the authenticated session and CSRF token.
-export async function acknowledgeEmergencyAlert(alertId, csrfToken, matatuId) {
+// The backend derives the vehicle from the authenticated conductor session.
+export async function acknowledgeEmergencyAlert(alertId, csrfToken) {
   if (!csrfToken) {
     throw new Error('Your session has expired. Please log in again.');
   }
@@ -94,21 +103,14 @@ export async function acknowledgeEmergencyAlert(alertId, csrfToken, matatuId) {
       method: 'POST',
       credentials: 'include',
       headers: {
-        'Content-Type': 'application/json',
         'X-CSRF-Token': csrfToken,
       },
-      body: JSON.stringify({
-        matatu_id: Number(matatuId),
-      }),
     }
   );
-
   const data = await response.json().catch(() => ({}));
 
   if (!response.ok) {
-    throw new Error(
-      data.error || `Could not acknowledge alert: ${response.status}`
-    );
+    throw new Error(errorMessage(data, `Could not acknowledge alert: ${response.status}`));
   }
 
   return data;
@@ -125,15 +127,10 @@ export async function getConductorQRCode() {
       },
     }
   );
-
   const data = await response.json().catch(() => ({}));
 
   if (!response.ok) {
-    throw new Error(
-      data.error ||
-      data.message ||
-      `Could not generate QR code: ${response.status}`
-    );
+    throw new Error(errorMessage(data, `Could not generate QR code: ${response.status}`));
   }
 
   return data;

@@ -30,14 +30,16 @@ function restoreJourneyContext(matatuId) {
 }
 
 function directionBetween(previous, next) {
-  const toRadians = (degrees) => degrees * Math.PI / 180;
+  const toRadians = (degrees) => (degrees * Math.PI) / 180;
   const lat1 = toRadians(Number(previous.latitude));
   const lat2 = toRadians(Number(next.latitude));
   const deltaLon = toRadians(Number(next.longitude) - Number(previous.longitude));
   const y = Math.sin(deltaLon) * Math.cos(lat2);
-  const x = Math.cos(lat1) * Math.sin(lat2) - Math.sin(lat1) * Math.cos(lat2) * Math.cos(deltaLon);
-  const degrees = (Math.atan2(y, x) * 180 / Math.PI + 360) % 360;
-  return `${Math.round(degrees / 45) * 45 % 360}°`;
+  const x =
+    Math.cos(lat1) * Math.sin(lat2) -
+    Math.sin(lat1) * Math.cos(lat2) * Math.cos(deltaLon);
+  const degrees = ((Math.atan2(y, x) * 180) / Math.PI + 360) % 360;
+  return `${(Math.round(degrees / 45) * 45) % 360}°`;
 }
 
 function updatedAgo(location, now) {
@@ -89,7 +91,12 @@ function PassengerDashboard({ matatuId }) {
   const [emergencyIssueUnavailable, setEmergencyIssueUnavailable] = useState(false);
   const [theme, setTheme] = useState(() => {
     try {
-      return localStorage.getItem("passenger-theme") || (window.matchMedia("(prefers-color-scheme: dark)").matches ? "passenger-dark" : "passenger-light");
+      return (
+        localStorage.getItem("passenger-theme") ||
+        (window.matchMedia("(prefers-color-scheme: dark)").matches
+          ? "passenger-dark"
+          : "passenger-light")
+      );
     } catch {
       return "passenger-light";
     }
@@ -100,30 +107,54 @@ function PassengerDashboard({ matatuId }) {
   const journeyStatusRefreshCallback = useRef(null);
   const [isOnline, setIsOnline] = useState(() => navigator.onLine);
 
+  // Load matatus list for vehicle switching and selection
   useEffect(() => {
     let active = true;
-    const load = matatuId
-      ? Promise.all([api.getPassengerTrip(matatuId), api.getPassengerHistory(matatuId)])
-      : api.listMatatus();
-
-    load.then((data) => {
-      if (!active) return;
-      if (matatuId) {
-        setTrip(data[0]);
-        setHistory(data[1]);
-        setConnected(true);
-      } else {
-        setMatatus(data);
-      }
-    }).catch((error) => {
-      if (active) setLoadError(error.message || "Could not connect to the service.");
-    }).finally(() => {
-      if (active) setLoading(false);
-    });
-
+    api.listMatatus().then((data) => {
+      if (active) setMatatus(data || []);
+    }).catch(() => {});
     return () => { active = false; };
+  }, []);
+
+  // Load trip info and history for current matatu
+  useEffect(() => {
+    if (!matatuId) {
+      setLoading(false);
+      return;
+    }
+
+    let active = true;
+    setLoading(true);
+    setLoadError("");
+
+    Promise.all([
+      api.getPassengerTrip(matatuId),
+      api.getPassengerHistory(matatuId),
+    ])
+      .then(([tripData, historyData]) => {
+        if (!active) return;
+        setTrip(tripData);
+        setHistory(historyData || []);
+        setConnected(true);
+        if (tripData.location) {
+          setLocation(tripData.location);
+          locationRef.current = tripData.location;
+          setLocationStatus("live");
+        }
+      })
+      .catch((error) => {
+        if (active) setLoadError(error.message || "Could not connect to vehicle trip data.");
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
   }, [matatuId]);
 
+  // QR Scanner for vehicle selection
   useEffect(() => {
     if (matatuId || !scanOpen) return undefined;
     const scanner = new Html5Qrcode("passenger-qr-reader");
@@ -134,11 +165,21 @@ function PassengerDashboard({ matatuId }) {
 
     const stopAndClear = () => {
       cleanupPromise ||= (async () => {
-        try { await startPromise; } catch { /* Startup can fail before the camera opens. */ }
+        try {
+          await startPromise;
+        } catch {
+          /* Startup can fail before the camera opens. */
+        }
         try {
           if (scanner.isScanning) await scanner.stop();
-        } catch { /* Continue cleanup if the browser already stopped the camera. */ }
-        try { await scanner.clear(); } catch { /* The scanner may already be cleared. */ }
+        } catch {
+          /* Continue cleanup if browser stopped camera. */
+        }
+        try {
+          await scanner.clear();
+        } catch {
+          /* Already cleared. */
+        }
       })();
       return cleanupPromise;
     };
@@ -162,11 +203,14 @@ function PassengerDashboard({ matatuId }) {
     startPromise = scanner.start(
       { facingMode: "environment" },
       { fps: 10, qrbox: { width: 240, height: 240 } },
-      (value) => { void handleScan(value); },
-      () => {},
+      (value) => {
+        void handleScan(value);
+      },
+      () => {}
     );
     startPromise.catch(() => {
-      if (!disposed) setScanError("Camera access is unavailable. Check your browser permissions.");
+      if (!disposed)
+        setScanError("Camera access is unavailable. Check your browser permissions.");
     });
 
     return () => {
@@ -175,7 +219,9 @@ function PassengerDashboard({ matatuId }) {
     };
   }, [matatuId, navigate, scanOpen]);
 
+  // Update vehicle location and passenger statuses
   const updateLocation = useCallback(async () => {
+    if (!matatuId) return;
     try {
       const data = await api.getVehicleStatus(matatuId);
       const next = data.location || null;
@@ -186,7 +232,11 @@ function PassengerDashboard({ matatuId }) {
         return;
       }
       const previous = locationRef.current;
-      if (previous && (previous.latitude !== next.latitude || previous.longitude !== next.longitude)) {
+      if (
+        previous &&
+        (previous.latitude !== next.latitude ||
+          previous.longitude !== next.longitude)
+      ) {
         setHeading(directionBetween(previous, next));
       }
       locationRef.current = next;
@@ -194,11 +244,19 @@ function PassengerDashboard({ matatuId }) {
       setLocationError("");
       const age = Date.now() - Date.parse(next.last_updated_at || 0);
       setLocationStatus(next.stale || age > 60_000 ? "offline" : "live");
-      setTrip((current) => ({ ...current, plate: data.matatu || current.plate }));
+      setTrip((current) => ({
+        ...current,
+        plate: data.matatu || current.plate,
+        route: data.route || current.route,
+      }));
       setStatusResponse(data);
     } catch (error) {
       setLocationStatus(navigator.onLine ? "reconnecting" : "offline");
-      setLocationError(error instanceof ApiError && error.status === 404 ? "No vehicle location has been reported yet." : "Could not refresh vehicle location.");
+      setLocationError(
+        error instanceof ApiError && error.status === 404
+          ? "Vehicle location pending initialization."
+          : "Could not refresh vehicle location."
+      );
     }
   }, [matatuId]);
 
@@ -299,6 +357,7 @@ function PassengerDashboard({ matatuId }) {
     journeyStatusRefreshCallback.current = refreshJourneyStatus;
   }, [refreshJourneyStatus]);
 
+  // Polling loop
   useEffect(() => {
     if (!matatuId) return undefined;
     let active = true;
@@ -306,9 +365,12 @@ function PassengerDashboard({ matatuId }) {
 
     const poll = async () => {
       if (!active) return;
-      if (navigator.onLine && document.visibilityState === "visible") await updateLocation();
-      else setLocationStatus("offline");
-      if (active) timeout = window.setTimeout(poll, 3000);
+      if (navigator.onLine && document.visibilityState === "visible") {
+        await updateLocation();
+      } else {
+        setLocationStatus("offline");
+      }
+      if (active) timeout = window.setTimeout(poll, 2500);
     };
 
     poll();
@@ -401,9 +463,14 @@ function PassengerDashboard({ matatuId }) {
   }, []);
 
   useEffect(() => {
-    try { localStorage.setItem("passenger-theme", theme); } catch { /* Storage can be disabled by the browser. */ }
+    try {
+      localStorage.setItem("passenger-theme", theme);
+    } catch {
+      /* Storage can be disabled by browser. */
+    }
   }, [theme]);
 
+  // Compute active journey
   const activeJourney = useMemo(() => {
     const journey = journeyStatus?.journey;
     if (!journeyContext || !journey) return null;
@@ -419,10 +486,14 @@ function PassengerDashboard({ matatuId }) {
     };
   }, [journeyContext, journeyStatus, statusResponse]);
 
-  const visibleLocationStatus = !isOnline || (location && (location.stale || now - Date.parse(location.last_updated_at || 0) > 60_000))
-    ? "offline"
-    : locationStatus;
+  const visibleLocationStatus =
+    !isOnline ||
+    (location &&
+      (location.stale || now - Date.parse(location.last_updated_at || 0) > 60_000))
+      ? "offline"
+      : locationStatus;
 
+  // Register destination and start journey
   const register = async (event) => {
     event.preventDefault();
     if (!destination || !matatuId || submitting) return;
@@ -613,18 +684,102 @@ function PassengerDashboard({ matatuId }) {
     return (
       <main className="passenger-root selection-page" data-theme={theme}>
         <div className="selection-shell">
-          <header className="selection-header"><span className="brand-mark"><BusFront size={19} /></span><span>Matatu Smart</span></header>
+          <header className="selection-header">
+            <span className="brand-mark">
+              <BusFront size={20} />
+            </span>
+            <span className="font-bold text-lg">Matatu Smart</span>
+          </header>
           <section className="selection-card">
-            <p className="eyebrow">PASSENGER</p>
-            <h1>Choose your matatu</h1>
-            <p className="text-base-content/65">Scan the vehicle QR code or select your route to follow its location.</p>
-            <button className="btn btn-primary w-full" type="button" onClick={() => { setScanError(""); setScanOpen(true); }}><QrCode size={18} />Scan vehicle QR code</button>
-            {scanOpen && <div className="scanner-panel"><div className="mb-2 flex items-center justify-between"><h2 className="font-semibold">Scan QR code</h2><button className="btn btn-ghost btn-circle btn-sm" type="button" onClick={() => setScanOpen(false)} aria-label="Close QR scanner"><X size={18} /></button></div><div id="passenger-qr-reader" className="overflow-hidden rounded-md" />{scanError && <p className="mt-2 text-sm text-error" role="alert">{scanError}</p>}</div>}
-            {loading && <div className="space-y-3" aria-label="Loading vehicles"><div className="skeleton h-16 w-full" /><div className="skeleton h-16 w-full" /></div>}
-            {loadError && <p className="alert alert-error text-sm" role="alert">{loadError}</p>}
-            {!loading && !loadError && !matatus.length && <p className="py-4 text-sm text-base-content/60">No vehicles are registered yet.</p>}
-            <div className="space-y-2">
-              {matatus.map((matatu) => <button className="vehicle-choice" key={matatu.id} type="button" onClick={() => navigate(`/passenger/${matatu.id}`)}><span className="vehicle-choice-icon"><BusFront size={18} /></span><span className="min-w-0 flex-1 text-left"><strong className="block">{matatu.registration_number}</strong><span className="block truncate text-sm text-base-content/60">{matatu.route_name}</span></span><span className="text-base-content/40">›</span></button>)}
+            <p className="eyebrow">PASSENGER PORTAL</p>
+            <h1 className="text-2xl font-black tracking-tight">Choose your matatu</h1>
+            <p className="text-base-content/65 text-sm">
+              Select your vehicle to view its assigned route, choose your destination stage, and track your journey live.
+            </p>
+
+            <button
+              className="btn btn-primary w-full gap-2 font-bold shadow-md shadow-primary/20"
+              type="button"
+              onClick={() => {
+                setScanError("");
+                setScanOpen(true);
+              }}
+            >
+              <QrCode size={18} />
+              Scan vehicle QR code
+            </button>
+
+            {scanOpen && (
+              <div className="scanner-panel">
+                <div className="mb-2 flex items-center justify-between">
+                  <h2 className="font-semibold text-sm">Scan Vehicle QR Code</h2>
+                  <button
+                    className="btn btn-ghost btn-circle btn-sm"
+                    type="button"
+                    onClick={() => setScanOpen(false)}
+                    aria-label="Close QR scanner"
+                  >
+                    <X size={18} />
+                  </button>
+                </div>
+                <div id="passenger-qr-reader" className="overflow-hidden rounded-md" />
+                {scanError && (
+                  <p className="mt-2 text-sm text-error" role="alert">
+                    {scanError}
+                  </p>
+                )}
+              </div>
+            )}
+
+            {loading && (
+              <div className="space-y-3" aria-label="Loading vehicles">
+                <div className="skeleton h-16 w-full" />
+                <div className="skeleton h-16 w-full" />
+              </div>
+            )}
+
+            {loadError && (
+              <p className="alert alert-error text-sm" role="alert">
+                {loadError}
+              </p>
+            )}
+
+            {!loading && !loadError && !matatus.length && (
+              <p className="py-4 text-sm text-base-content/60 text-center">
+                No active vehicles registered in system.
+              </p>
+            )}
+
+            <div className="space-y-2 pt-2">
+              <div className="flex items-center justify-between">
+                <h3 className="text-xs font-bold uppercase tracking-wider text-base-content/60">
+                  Available Fleet & Routes
+                </h3>
+                <span className="badge badge-sm badge-ghost">{matatus.length} Vehicles</span>
+              </div>
+              {matatus.map((m) => (
+                <button
+                  className="vehicle-choice w-full flex items-center justify-between p-3.5 rounded-xl border border-base-300 bg-base-100 hover:bg-base-200 transition-all text-left"
+                  key={m.id}
+                  type="button"
+                  onClick={() => navigate(`/passenger/${m.id}`)}
+                >
+                  <div className="flex items-center gap-3">
+                    <span className="p-2 rounded-xl bg-primary/10 text-primary">
+                      <BusFront size={20} />
+                    </span>
+                    <div>
+                      <strong className="block text-base font-bold text-base-content">
+                        {m.registration_number}
+                      </strong>
+                      <span className="block text-xs text-base-content/65 font-medium">
+                        Route: {m.route_name}
+                      </span>
+                    </div>
+                  </div>
+                  <span className="text-base-content/40 font-bold text-lg">›</span>
+                </button>
+              ))}
             </div>
           </section>
         </div>
@@ -632,6 +787,7 @@ function PassengerDashboard({ matatuId }) {
     );
   }
 
+  // Passenger Live Journey Dashboard
   return (
     <main className="passenger-root passenger-dashboard" data-theme={theme}>
       <header className="map-topbar">
@@ -651,12 +807,19 @@ function PassengerDashboard({ matatuId }) {
           </button>
         </div>
       </header>
+
       <div className="passenger-content">
         {loading ? (
           <div className="dashboard-skeleton" aria-label="Loading live journey"><div className="skeleton map-skeleton" /></div>
         ) : (
           <>
-            <PassengerMap stages={trip.stages} location={location} registration={trip.plate} status={visibleLocationStatus} />
+            <PassengerMap
+              stages={trip.stages}
+              location={location}
+              registration={trip.plate}
+              status={visibleLocationStatus}
+              destinationStageId={activeJourney?.destination_stage_id}
+            />
             <PassengerSummary
               trip={trip}
               location={location}
@@ -710,5 +873,10 @@ function PassengerDashboard({ matatuId }) {
 
 export default function Passenger() {
   const { matatuId } = useParams();
-  return <PassengerDashboard key={matatuId || "vehicle-selection"} matatuId={matatuId} />;
+  return (
+    <PassengerDashboard
+      key={matatuId || "vehicle-selection"}
+      matatuId={matatuId}
+    />
+  );
 }
